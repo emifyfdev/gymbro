@@ -111,6 +111,13 @@ th{color:var(--muted);font-weight:500}
 .blk-title{font-size:13px;font-weight:600;color:var(--muted);margin:14px 0 8px;display:flex;align-items:center;gap:8px}
 .badge{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:6px;background:var(--c,var(--accent));color:#fff;font-size:12px;font-weight:700}
 button.add{width:100%;margin-top:8px;border-style:dashed;color:var(--muted);background:transparent;font-size:14px}
+.daytabs{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto}
+.daytabs button{flex:1 0 auto;padding:7px 10px;line-height:1.15;font-weight:600}
+.daytabs button small{display:block;font-size:11px;font-weight:400;color:var(--muted)}
+.daytabs button.on{border-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent)}
+.swipe{display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;transition:height .2s;scroll-snap-type:x mandatory;align-items:flex-start;scrollbar-width:none;overscroll-behavior-x:contain}
+.swipe::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
 .grp{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted);margin:12px 0 0}
 </style>
 </head>
@@ -291,12 +298,12 @@ function currentWeek(c) {
   return Math.min(WEEKS, Math.max(1, w));
 }
 function weekTotals(c, plan, w) {
-  let eff = 0, target = 0, done = 0, total = 0;
+  let eff = 0, target = 0, done = 0, total = 0, doneVol = 0;
   for (const day of c.days) for (const ex of day.exercises) {
     const r = plan[logKey(w, day.id, ex.id)]; eff += vol(r.eff); target += r.target || vol(r.planned);
-    total++; if (r.log && r.log.done) done++;
+    total++; if (r.log && r.log.done) { done++; doneVol += vol(r.eff); }
   }
-  return { eff, target, done, total };
+  return { eff, target, done, total, doneVol };
 }
 
 /* ============ Render ============ */
@@ -311,7 +318,47 @@ function render() {
   const titles = { cal: 'Calendario', rut: 'Rutina base (semana 1)', pro: 'Progreso', aju: 'Ajustes' };
   document.getElementById('title').textContent = titles[ui.tab];
   const views = { cal: viewCal, rut: viewRut, pro: viewPro, aju: viewAju };
-  $app.innerHTML = views[ui.tab](c);
+  const next = document.createElement('main'); next.id = 'app'; next.innerHTML = views[ui.tab](c);
+  morph($app, next);
+  setupSwipe();
+}
+/* Actualiza solo lo que cambió en pantalla (en vez de redibujar todo), así no se
+   pierde el campo que estás escribiendo ni el botón que estás tocando. */
+function morph(from, to) {
+  for (const a of [...from.attributes]) if (!to.hasAttribute(a.name)) from.removeAttribute(a.name);
+  for (const a of [...to.attributes]) if (from.getAttribute(a.name) !== a.value) from.setAttribute(a.name, a.value);
+  const fc = [...from.childNodes], tc = [...to.childNodes];
+  tc.forEach((t, i) => {
+    const f = fc[i];
+    if (!f) from.appendChild(t);
+    else if (f.nodeType !== t.nodeType || f.nodeName !== t.nodeName) from.replaceChild(t, f);
+    else if (f.nodeType !== 1) { if (f.nodeValue !== t.nodeValue) f.nodeValue = t.nodeValue; }
+    else morph(f, t);
+  });
+  for (let i = tc.length; i < fc.length; i++) fc[i].remove();
+  if ((from.tagName === 'INPUT' || from.tagName === 'SELECT') && from !== document.activeElement && from.value !== to.value) from.value = to.value;
+}
+function slideLeft(sw, slide) { return slide.offsetLeft - sw.firstElementChild.offsetLeft; }
+function setupSwipe() {
+  const sw = document.getElementById('swipe'); if (!sw || !sw.firstElementChild) return;
+  const cur = [...sw.children].find(x => x.dataset.day === ui.dayId) || sw.firstElementChild;
+  if (Math.abs(sw.scrollLeft - slideLeft(sw, cur)) > 4) sw.scrollLeft = slideLeft(sw, cur);
+  sw.style.height = cur.offsetHeight + 'px';
+  if (sw._init) return; sw._init = true;
+  let t;
+  sw.addEventListener('scroll', () => {
+    const slides = [...sw.children];
+    clearTimeout(t);
+    t = setTimeout(() => {
+      let best = slides[0], dist = Infinity;
+      for (const x of slides) { const dd = Math.abs(slideLeft(sw, x) - sw.scrollLeft); if (dd < dist) { dist = dd; best = x; } }
+      sw.style.height = best.offsetHeight + 'px';
+      if (best.dataset.day !== ui.dayId) {
+        ui.dayId = best.dataset.day;
+        document.querySelectorAll('.daytabs button').forEach(b => b.classList.toggle('on', b.dataset.v === ui.dayId));
+      }
+    }, 80);
+  }, { passive: true });
 }
 function warm(c) { return c.warm || (c.warm = { mobSets: 3, mobReps: 10, coreSets: 3, coreSecs: 30 }); }
 function rawWeek(c) {
@@ -373,8 +420,14 @@ function viewCal(c) {
       ${w === WEEKS ? `<p class="hint">Semana de descarga: ${state.settings.deloadMode === 'sets' ? 'mismo peso que S1 con la mitad de series' : 'mismas series y repes que S1 con la mitad del peso'}.</p>`
         : prevT && prevT.eff ? `<p class="hint">Semana anterior: ${kg(prevT.eff)} · objetivo esta semana: ${kg(Math.round(t.target))}</p>` : ''}
     </div>`;
-  for (const day of c.days) {
-    if (!day.exercises.length) continue;
+  const slides = [], tabs = [];
+  const active = c.days.filter(d => d.exercises.length);
+  if (!active.some(d => d.id === ui.dayId)) {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const next = active.find(d => { const x = sessionDate(c, w, d); return x && x >= today; });
+    ui.dayId = (next || active[0]).id;
+  }
+  for (const day of active) {
     const d = sessionDate(c, w, day);
     let dayVol = 0, done = 0;
     const wm = warm(c);
@@ -401,8 +454,8 @@ function viewCal(c) {
         <div class="body" data-a="open" data-k="${k}">
           <div class="row between"><span class="name">${esc(ex.name || 'Ejercicio')}</span><span class="vm small">${kg(vol(r.eff))}</span></div>
           <div class="big">${fmt(r.eff.sets)} × ${fmt(r.eff.reps)} · <b>${r.eff.weight ? kg(r.eff.weight) : 'peso corporal'}</b> ${!changed ? up : ''}</div>
-          ${changed ? `<div class="small muted">Sugerido: ${fmt(r.planned.sets)} × ${fmt(r.planned.reps)} · ${kg(r.planned.weight)} — <b>editado</b></div>` : ''}
-          ${open ? `<div class="edit" onclick="event.stopPropagation()">
+          <div class="small muted">${changed ? `Sugerido: ${fmt(r.planned.sets)} × ${fmt(r.planned.reps)} · ${kg(r.planned.weight)} — <b>editado</b>` : ''}</div>
+          ${open ? `<div class="edit">
             <div class="grid3">
               <label>Series<input type="number" inputmode="numeric" data-f="log" data-p="sets" data-k="${k}" value="${r.eff.sets}"></label>
               <label>Repes<input type="number" inputmode="numeric" data-f="log" data-p="reps" data-k="${k}" value="${r.eff.reps}"></label>
@@ -416,13 +469,16 @@ function viewCal(c) {
           </div>` : ''}
         </div></div>`;
     }
-    h += `<div class="card"><div class="row between"><h2>${esc(day.name)}</h2>
+    tabs.push(`<button class="${day.id === ui.dayId ? 'on' : ''}" data-a="day" data-v="${day.id}">${esc(day.name)}<small>${d ? DAYS_ES[d.getDay()].slice(0,3) + ' ' + d.getDate() : ''} ${done === day.exercises.length ? '✓' : ''}</small></button>`);
+    slides.push(`<div class="slide" data-day="${day.id}"><div class="card"><div class="row between"><h2>${esc(day.name)}</h2>
       <span class="small muted">${d ? DAYS_ES[d.getDay()] + ' ' + d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }) : ''}</span></div>
       ${rows}
       <div class="row between" style="border-top:1px solid var(--line);padding-top:10px;margin-top:4px">
-        <span class="small muted">${done}/${day.exercises.length} hechos</span><span class="vm">Total: ${kg(dayVol)}</span></div></div>`;
+        <span class="small muted">${done}/${day.exercises.length} hechos</span><span class="vm">Total: ${kg(dayVol)}</span></div></div></div>`);
   }
-  h += `<p class="hint" style="text-align:center">Tocá un ejercicio para cambiar series, repes o peso.</p>`;
+  h += `<div class="daytabs">${tabs.join('')}</div>
+    <div class="swipe" id="swipe">${slides.join('')}</div>
+    <p class="hint" style="text-align:center">${active.length > 1 ? 'Deslizá a los costados para cambiar de día · ' : ''}Tocá un ejercicio para cambiar series, repes o peso.</p>`;
   return h;
 }
 
@@ -503,14 +559,16 @@ function viewPro(c) {
   tots.forEach((t, i) => {
     const bh = (t.eff / max) * (H - 50), x = pad + i * bw + bw * 0.18, y = H - 22 - bh;
     const color = i === WEEKS - 1 ? 'var(--deload)' : 'var(--accent)';
-    const op = t.done === t.total && t.total ? 1 : 0.45;
-    bars += `<rect x="${x}" y="${y}" width="${bw * 0.64}" height="${bh}" rx="4" fill="${color}" opacity="${op}"><title>S${i+1}: ${kg(t.eff)}</title></rect>
+    const dh = (t.doneVol / max) * (H - 50), bwid = bw * 0.64;
+    bars += `<rect x="${x + 0.75}" y="${y + 0.75}" width="${bwid - 1.5}" height="${Math.max(0, bh - 1.5)}" rx="4" fill="none" stroke="${color}" stroke-width="1.5" stroke-dasharray="4 3"><title>S${i+1}: ${kg(t.eff)} planificado</title></rect>
+      ${dh > 0 ? `<rect x="${x}" y="${H - 22 - dh}" width="${bwid}" height="${dh}" rx="4" fill="${color}"><title>S${i+1}: ${kg(t.doneVol)} hecho</title></rect>` : ''}
       <text x="${x + bw * 0.32}" y="${y - 5}" text-anchor="middle">${fmt(Math.round(t.eff))}</text>
       <text x="${x + bw * 0.32}" y="${H - 6}" text-anchor="middle">S${i + 1}</text>`;
   });
   let h = `<div class="card"><h2>Volumen por semana (kg)</h2>
     <svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Volumen por semana">${bars}</svg>
-    <div class="legend"><span><i style="background:var(--accent)"></i>Completada</span><span><i style="background:var(--accent);opacity:.45"></i>Planificada</span><span><i style="background:var(--deload)"></i>Descarga</span></div></div>`;
+    <div class="legend"><span><i style="background:var(--accent)"></i>Hecho</span><span><i style="border:1.5px dashed var(--accent);background:transparent"></i>Pendiente</span><span><i style="background:var(--deload)"></i>Descarga</span></div>
+    <p class="hint">La barra se va rellenando a medida que marcás ejercicios como hechos.</p></div>`;
   h += `<div class="card"><h2>Peso por ejercicio (kg)</h2><div class="tablewrap"><table><tr><th>Ejercicio</th>${[...Array(WEEKS)].map((_, i) => `<th>S${i+1}</th>`).join('')}</tr>`;
   for (const day of c.days) for (const ex of day.exercises) {
     h += `<tr><td>${esc(ex.name || 'Ejercicio')}</td>${[...Array(WEEKS)].map((_, i) => { const r = plan[logKey(i+1, day.id, ex.id)]; return `<td>${r.log && r.log.done ? '<b>' + fmt(r.eff.weight) + '</b>' : fmt(r.eff.weight)}</td>`; }).join('')}</tr>`;
@@ -562,8 +620,15 @@ $app.addEventListener('click', async e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
   const a = el.dataset.a, c = cycle();
   if (a === 'tab') { ui.tab = el.dataset.v; render(); window.scrollTo(0, 0); return; }
+  if (a === 'day') {
+    ui.dayId = el.dataset.v;
+    const sw = document.getElementById('swipe'), sl = sw && sw.querySelector(`[data-day="${el.dataset.v}"]`);
+    if (sl) sw.scrollTo({ left: slideLeft(sw, sl), behavior: 'smooth' });
+    document.querySelectorAll('.daytabs button').forEach(b => b.classList.toggle('on', b.dataset.v === ui.dayId));
+    return;
+  }
   if (a === 'week') { ui.week = +el.dataset.v; ui.open = null; render(); return; }
-  if (a === 'open') { if (e.target.closest('input,select')) return; ui.open = ui.open === el.dataset.k || !el.dataset.k ? null : el.dataset.k; render(); return; }
+  if (a === 'open') { if (e.target.closest('input,select') || (el.classList.contains('body') && e.target.closest('.edit'))) return; ui.open = ui.open === el.dataset.k || !el.dataset.k ? null : el.dataset.k; render(); return; }
   if (a === 'done') {
     const k = el.dataset.k, plan = buildPlan(c), r = plan[k];
     if (r.log && r.log.done) r.log.done = false; else c.logs[k] = { ...r.eff, ...(r.log || {}), done: true };
