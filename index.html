@@ -1042,8 +1042,8 @@ function viewWeekCal() {
   ui.weekId = wk.id;
   const all = weekItems(wk), doneAll = all.filter(x => x.it.done).length, volAll = all.reduce((a, x) => a + itVol(x.it), 0);
   let h = `<div class="card"><div class="row" style="align-items:flex-end">
-      <label style="flex:1;margin:0">Semana<select data-f="wPick">${state.weeks.slice().reverse().map(x => `<option value="${x.id}" ${x.id === wk.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-      <button data-a="wNew" style="white-space:nowrap">+ Nueva</button></div>
+      <label style="flex:1;margin:0">Semana<select data-f="wPick">${state.weeks.slice().reverse().map(x => `<option value="${x.id}" ${x.id === wk.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
+    <div class="row" style="margin-top:8px"><button class="primary block" data-a="wPdf">📄 Subir PDF</button><button class="block" data-a="wNew">+ A mano</button></div>
     <div class="row between" style="margin-top:8px"><span class="small muted">${doneAll}/${all.length} hechos</span><span class="vm">${kg(volAll)} <span class="muted small">volumen</span></span></div></div>`;
   if (!wk.days.some(d => d.id === ui.dayId)) {
     const open = wk.days.find(d => WBLOCKS.some(b => (d.blocks[b.id] || []).some(it => !it.done)));
