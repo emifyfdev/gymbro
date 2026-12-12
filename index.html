@@ -100,6 +100,18 @@ th{color:var(--muted);font-weight:500}
 .legend{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-top:6px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .hint{font-size:13px;color:var(--muted);margin:4px 0 0}
+.blk{--c:var(--accent);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:10px;padding:10px;margin-bottom:8px}
+.blk.fixed{--c:var(--muted);background:var(--input)}
+.blk.missing{border-style:dashed;border-left-style:solid;background:color-mix(in srgb,var(--deload-soft) 45%,transparent)}
+.blk-h{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:6px}
+.blk-s{margin-left:auto;font-size:12px;font-weight:500;color:var(--muted)}
+.blk.missing .blk-s{color:var(--deload)}
+.blk .ex{border-top:1px solid var(--line);padding-top:10px;margin-top:8px}
+.blk .ex:first-of-type{border-top:0;margin-top:0;padding-top:0}
+.blk-title{font-size:13px;font-weight:600;color:var(--muted);margin:14px 0 8px;display:flex;align-items:center;gap:8px}
+.badge{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:6px;background:var(--c,var(--accent));color:#fff;font-size:12px;font-weight:700}
+button.add{width:100%;margin-top:8px;border-style:dashed;color:var(--muted);background:transparent;font-size:14px}
+.grp{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted);margin:12px 0 0}
 </style>
 </head>
 <body>
@@ -131,6 +143,7 @@ const PATTERNS = [
   { id: 'E', name: 'Acarreos y agarre', req: true, ex: ['Caminata granjero (dos mancuernas)', 'Suitcase carry (una mancuerna)', 'Inclinación lateral con mancuerna'] },
   { id: 'F', name: 'Accesorios (opcional)', req: false, ex: ['Vuelos laterales con mancuerna', 'Bíceps con mancuerna', 'Aperturas con mancuerna', 'Camilla de isquios', 'Camilla de cuádriceps', 'Tríceps en polea'] },
 ];
+const PCOLOR = { A: '#3b82f6', B: '#8b5cf6', C: '#f59e0b', D: '#e11d48', E: '#10b981', F: '#64748b' };
 const patternOf = name => (PATTERNS.find(p => p.ex.includes(name)) || {}).id || '';
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -313,12 +326,13 @@ function coverage(day) {
 function exSelect(day, ex) {
   const known = PATTERNS.some(p => p.ex.includes(ex.name));
   const other = ex.custom || (ex.name && !known);
+  const pat = ex.pattern || patternOf(ex.name);
   let o = `<option value="" ${!ex.name && !other ? 'selected' : ''} disabled>Elegí un ejercicio…</option>`;
-  for (const p of PATTERNS) o += `<optgroup label="${p.id} · ${esc(p.name)}">${p.ex.map(n => `<option value="${esc(n)}" ${n === ex.name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`;
+  for (const p of PATTERNS.filter(x => !pat || x.id === pat)) o += `<optgroup label="${p.id} · ${esc(p.name)}">${p.ex.map(n => `<option value="${esc(n)}" ${n === ex.name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`;
   o += `<option value="__other" ${other ? 'selected' : ''}>Otro…</option>`;
   return `<select data-f="exPick" data-d="${day.id}" data-e="${ex.id}">${o}</select>` +
     (other ? `<input style="margin-top:6px" placeholder="Nombre del ejercicio" data-f="exName" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.name)}">
-      <select style="margin-top:6px" data-f="exPattern" data-d="${day.id}" data-e="${ex.id}"><option value="">Patrón…</option>${PATTERNS.map(p => `<option value="${p.id}" ${ex.pattern === p.id ? 'selected' : ''}>${p.id} · ${esc(p.name)}</option>`).join('')}</select>` : '');
+      ${pat ? '' : `<select style="margin-top:6px" data-f="exPattern" data-d="${day.id}" data-e="${ex.id}"><option value="">Patrón…</option>${PATTERNS.map(p => `<option value="${p.id}" ${ex.pattern === p.id ? 'selected' : ''}>${p.id} · ${esc(p.name)}</option>`).join('')}</select>`}` : '');
 }
 function startNextCycle(c) {
   const plan = buildPlan(c), start = fromISO(c.startDate); start.setDate(start.getDate() + 7 * WEEKS);
@@ -357,7 +371,7 @@ function viewCal(c) {
       <div class="big"><b>${kg(t.eff)}</b> <span class="muted small">volumen de la semana</span></div></div>
       ${w === WEEKS ? `<span class="pill deload">${state.settings.deload}% de S1</span>` : w > 1 ? `<span class="pill">+${state.settings.progression}% VM</span>` : `<span class="pill">Base</span>`}</div>
       ${w === WEEKS ? `<p class="hint">Semana de descarga: ${state.settings.deloadMode === 'sets' ? 'mismo peso que S1 con la mitad de series' : 'mismas series y repes que S1 con la mitad del peso'}.</p>`
-        : prevT && prevT.eff ? `<p class="hint">Semana anterior: ${kg(prevT.eff)} · objetivo esta semana: ${kg(t.target)}</p>` : ''}
+        : prevT && prevT.eff ? `<p class="hint">Semana anterior: ${kg(prevT.eff)} · objetivo esta semana: ${kg(Math.round(t.target))}</p>` : ''}
     </div>`;
   for (const day of c.days) {
     if (!day.exercises.length) continue;
@@ -372,7 +386,12 @@ function viewCal(c) {
       + `<div class="small muted" style="margin:10px 0 2px">2 · Zona media — ${wm.coreSets} × ${wm.coreSecs}"</div>`
       + CORE.map((n, i) => chk(`${w}|${day.id}|c${i}`, n, '')).join('')
       + `<div class="small muted" style="margin:10px 0 2px">3 · Desarrollo</div>`;
-    for (const ex of day.exercises) {
+    const order = id => { const i = PATTERNS.findIndex(x => x.id === id); return i < 0 ? 99 : i; };
+    const sorted = [...day.exercises].sort((a, b) => order(a.pattern || patternOf(a.name)) - order(b.pattern || patternOf(b.name)));
+    let lastPat = null;
+    for (const ex of sorted) {
+      const pid = ex.pattern || patternOf(ex.name), pt = PATTERNS.find(x => x.id === pid);
+      if (pid !== lastPat) { lastPat = pid; rows += `<div class="grp" style="--c:${PCOLOR[pid] || 'var(--muted)'}"><span class="badge">${pid || '·'}</span>${esc(pt ? pt.name : 'Otros')}</div>`; }
       const k = logKey(w, day.id, ex.id), r = plan[k], isDone = r.log && r.log.done, open = ui.open === k;
       dayVol += vol(r.eff); if (isDone) done++;
       const changed = r.log && (r.log.sets != r.planned.sets || r.log.reps != r.planned.reps || r.log.weight != r.planned.weight);
@@ -380,7 +399,7 @@ function viewCal(c) {
       rows += `<div class="sess-ex">
         <button class="check ${isDone ? 'on' : ''}" data-a="done" data-k="${k}" aria-label="Marcar hecho">${isDone ? '✓' : ''}</button>
         <div class="body" data-a="open" data-k="${k}">
-          <div class="row between"><span class="name">${(ex.pattern || patternOf(ex.name)) ? `<span class="pill" style="margin-right:4px">${ex.pattern || patternOf(ex.name)}</span>` : ''}${esc(ex.name || 'Ejercicio')}</span><span class="vm small">${kg(vol(r.eff))}</span></div>
+          <div class="row between"><span class="name">${esc(ex.name || 'Ejercicio')}</span><span class="vm small">${kg(vol(r.eff))}</span></div>
           <div class="big">${fmt(r.eff.sets)} × ${fmt(r.eff.reps)} · <b>${r.eff.weight ? kg(r.eff.weight) : 'peso corporal'}</b> ${!changed ? up : ''}</div>
           ${changed ? `<div class="small muted">Sugerido: ${fmt(r.planned.sets)} × ${fmt(r.planned.reps)} · ${kg(r.planned.weight)} — <b>editado</b></div>` : ''}
           ${open ? `<div class="edit" onclick="event.stopPropagation()">
@@ -426,10 +445,9 @@ function viewRut(c) {
     <p class="hint"><b>3 · Desarrollo:</b> en cada día elegí al menos un ejercicio de cada patrón (A–E). F es opcional.</p></div>`;
   for (const day of c.days) {
     let dayVol = 0;
-    let exs = '';
-    for (const ex of day.exercises) {
+    const exRow = ex => {
       const v = vol(ex); dayVol += v;
-      exs += `<div class="ex">
+      return `<div class="ex">
         <div class="row" style="align-items:flex-start"><div style="flex:1;min-width:0">${exSelect(day, ex)}</div>
         <button class="ghost danger" data-a="delEx" data-d="${day.id}" data-e="${ex.id}" aria-label="Eliminar">✕</button></div>
         <div class="grid4" style="margin-top:6px">
@@ -441,17 +459,31 @@ function viewRut(c) {
         </div>
         <div class="row between small" style="margin-top:6px"><span class="muted">${fmt(ex.sets)} × ${fmt(ex.reps)} × ${fmt(ex.weight)}</span><span class="vm">VM ${kg(v)}</span></div>
       </div>`;
+    };
+    const cov = coverage(day), okCount = cov.filter(x => x.ok).length;
+    let blocks = `<div class="blk fixed"><div class="blk-h"><span class="badge">1</span>Movilidad<span class="blk-s">${warm(c).mobSets} × ${warm(c).mobReps} · automático</span></div>
+        <div class="small muted">${MOBILITY.join(' · ')}</div></div>
+      <div class="blk fixed"><div class="blk-h"><span class="badge">2</span>Zona media<span class="blk-s">${warm(c).coreSets} × ${warm(c).coreSecs}" · automático</span></div>
+        <div class="small muted">${CORE.join(' · ')}</div></div>
+      <div class="blk-title">3 · Desarrollo <span class="pill ${okCount === cov.length ? 'ok' : 'deload'}">${okCount}/${cov.length} patrones</span></div>`;
+    for (const pt of PATTERNS) {
+      const list = day.exercises.filter(ex => (ex.pattern || patternOf(ex.name)) === pt.id);
+      const missing = pt.req && !list.length;
+      blocks += `<div class="blk ${missing ? 'missing' : ''}" style="--c:${PCOLOR[pt.id]}">
+        <div class="blk-h"><span class="badge">${pt.id}</span>${esc(pt.name)}<span class="blk-s">${missing ? 'Falta elegir' : list.length ? '✓' : ''}</span></div>
+        ${list.map(exRow).join('')}
+        <button class="add" data-a="addEx" data-d="${day.id}" data-p="${pt.id}">+ Agregar ${esc(pt.name.replace(' (opcional)', '').toLowerCase())}</button>
+      </div>`;
     }
+    const others = day.exercises.filter(ex => !(ex.pattern || patternOf(ex.name)));
+    if (others.length) blocks += `<div class="blk" style="--c:var(--muted)"><div class="blk-h"><span class="badge">·</span>Otros</div>${others.map(exRow).join('')}</div>`;
     total += dayVol;
     h += `<div class="card">
       <div class="row"><input data-f="dayName" data-d="${day.id}" value="${esc(day.name)}" style="font-weight:600">
         <select data-f="weekday" data-d="${day.id}" style="width:auto">
           <option value="">Sin día</option>${[1,2,3,4,5,6,0].map(i => `<option value="${i}" ${String(day.weekday) === String(i) ? 'selected' : ''}>${DAYS_ES[i].slice(0,3)}</option>`).join('')}</select>
         <button class="ghost danger" data-a="delDay" data-d="${day.id}" aria-label="Eliminar día">✕</button></div>
-      <div class="row" style="flex-wrap:wrap;gap:4px;margin-top:8px">${coverage(day).map(p => `<span class="pill ${p.ok ? 'ok' : 'deload'}" title="${esc(p.name)}">${p.ok ? '✓' : '✗'} ${p.id} ${esc(p.name)}</span>`).join('')}</div>
-      ${coverage(day).some(p => !p.ok) ? `<p class="hint" style="color:var(--deload)">Falta al menos un ejercicio de: ${coverage(day).filter(p => !p.ok).map(p => p.name).join(', ')}.</p>` : ''}
-      <div style="margin-top:10px">${exs || '<p class="muted small">Sin ejercicios todavía.</p>'}</div>
-      <button class="block" style="margin-top:10px" data-a="addEx" data-d="${day.id}">+ Agregar ejercicio</button>
+      <div style="margin-top:12px">${blocks}</div>
       <div class="row between" style="margin-top:10px"><span class="muted small">Volumen del día</span><span class="vm">${kg(dayVol)}</span></div>
     </div>`;
   }
@@ -544,9 +576,9 @@ $app.addEventListener('click', async e => {
   if (a === 'reset') { delete c.logs[el.dataset.k]; commit(); return; }
   if (a === 'addEx') {
     const day = c.days.find(d => d.id === el.dataset.d);
-    day.exercises.push({ id: uid(), name: '', sets: 3, reps: 10, weight: '', increment: state.settings.defaultIncrement });
+    day.exercises.push({ id: uid(), name: '', pattern: el.dataset.p || '', sets: 3, reps: 10, weight: '', increment: state.settings.defaultIncrement });
     commit();
-    const inputs = $app.querySelectorAll(`[data-f="exPick"][data-d="${day.id}"]`); inputs[inputs.length - 1]?.focus();
+    const nid = day.exercises[day.exercises.length - 1].id; $app.querySelector(`[data-f="exPick"][data-e="${nid}"]`)?.focus();
     return;
   }
   if (a === 'delEx') {
@@ -598,7 +630,7 @@ $app.addEventListener('change', e => {
   else if (f === 'weekday') c.days.find(d => d.id === el.dataset.d).weekday = v === '' ? '' : Number(v);
   else if (f === 'exName') findEx(c, el.dataset.d, el.dataset.e).ex.name = v.trim();
   else if (f === 'exPick') { const { ex } = findEx(c, el.dataset.d, el.dataset.e);
-    if (v === '__other') { ex.custom = true; if (patternOf(ex.name)) ex.name = ''; } else { ex.custom = false; ex.name = v; ex.pattern = patternOf(v); } }
+    if (v === '__other') { ex.custom = true; if (patternOf(ex.name)) ex.name = ''; } else { ex.custom = false; ex.name = v; ex.pattern = patternOf(v) || ex.pattern; } }
   else if (f === 'exPattern') findEx(c, el.dataset.d, el.dataset.e).ex.pattern = v;
   else if (f === 'warm') warm(c)[el.dataset.p] = num(v);
   else if (f === 'ex') { const { ex } = findEx(c, el.dataset.d, el.dataset.e); ex[el.dataset.p] = el.dataset.p === 'increment' ? num(v) : (v === '' ? '' : num(v)); }
