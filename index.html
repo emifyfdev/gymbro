@@ -447,7 +447,7 @@ function startNextCycle(c) {
     warm: { ...warm(c) },
     days: c.days.map(d => ({ id: uid(), name: d.name, weekday: d.weekday, exercises: d.exercises.map(ex => {
       const r = plan[logKey(WEEKS - 1, d.id, ex.id)].eff;   // la nueva semana 1 = tu semana 4
-      return { id: uid(), name: ex.name, pattern: ex.pattern, custom: ex.custom, sets: r.sets, reps: r.reps, weight: r.weight, increment: ex.increment };
+      return { id: uid(), name: ex.name, pattern: ex.pattern, custom: ex.custom, sets: r.sets, reps: r.reps, weight: r.weight, increment: ex.increment, note: ex.note || "" };
     }) })) };
   c.repeatAnswered = true;
   state.cycles.push(nc); state.activeCycleId = nc.id; ui.week = 1; ui.open = null;
@@ -514,6 +514,7 @@ function viewCal(c) {
         <div class="body" data-a="open" data-k="${k}">
           <div class="row between"><span class="name">${esc(ex.name || 'Ejercicio')}</span><span class="vm small">${kg(vol(r.eff))}</span></div>
           <div class="big">${fmt(r.eff.sets)} × ${fmt(r.eff.reps)} · <b>${r.eff.weight ? kg(r.eff.weight) : 'peso corporal'}</b> ${!changed ? up : ''}</div>
+          ${ex.note ? `<div class="small note">📝 ${esc(ex.note)}</div>` : ''}
           <div class="small muted">${changed ? `Sugerido: ${fmt(r.planned.sets)} × ${fmt(r.planned.reps)} · ${kg(r.planned.weight)} — <b>editado</b>` : ''}</div>
           ${open ? `<div class="edit">
             <div class="grid3">
@@ -521,6 +522,7 @@ function viewCal(c) {
               <label>Repes<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="log" data-p="reps" data-k="${k}" value="${r.eff.reps}"></label>
               <label>Peso kg<input type="text" inputmode="decimal" autocomplete="off" data-f="log" data-p="weight" data-k="${k}" value="${r.eff.weight}"></label>
             </div>
+            <label style="margin-top:6px">Observación (opcional, vale para todas las semanas)<input data-f="exNote" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.note || '')}" placeholder="Ej: AHAP, mantener 2 seg arriba"></label>
             <div class="row between" style="margin-top:8px">
               <button class="ghost" data-a="reset" data-k="${k}">Volver al sugerido</button>
               <button class="primary" data-a="open" data-k="">Listo</button>
@@ -573,6 +575,7 @@ function viewRut(c) {
           <label>Salto kg<select data-f="ex" data-p="increment" data-d="${day.id}" data-e="${ex.id}">
             ${[1, 1.25, 2, 2.5, 5].map(o => `<option value="${o}" ${num(ex.increment || state.settings.defaultIncrement) === o ? 'selected' : ''}>${fmt(o)}</option>`).join('')}</select></label>
         </div>
+        <label style="margin-top:6px">Observación (opcional)<input data-f="exNote" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.note || '')}" placeholder="Ej: AHAP, mantener 2 seg arriba"></label>
         <div class="row between small" style="margin-top:6px"><span class="muted">${fmt(ex.sets)} × ${fmt(ex.reps)} × ${fmt(ex.weight)}</span><span class="vm">VM ${kg(v)}</span></div>
       </div>`;
     };
@@ -1072,6 +1075,7 @@ function viewWeekCal() {
                 <label>Repes<input data-f="wIt" data-p="reps" data-k="${it.id}" value="${esc(it.reps)}"></label>
                 <label>Peso kg<input type="text" inputmode="decimal" autocomplete="off" data-f="wIt" data-p="weight" data-k="${it.id}" value="${esc(it.weight)}" placeholder="${last ? fmt(last.w) : ''}"></label>
               </div>
+              <label style="margin-top:6px">Observación (opcional)<input data-f="wIt" data-p="note" data-k="${it.id}" value="${esc(it.note || '')}" placeholder="Ej: AHAP, mantener 2 seg arriba"></label>
               <div class="row between" style="margin-top:8px">
                 <button class="ghost danger" data-a="wDel" data-k="${it.id}">Quitar</button>
                 ${last && num(it.weight) !== last.w ? `<button class="ghost" data-a="wUse" data-k="${it.id}" data-v="${last.w}">Usar ${kg(last.w)}</button>` : ''}
@@ -1266,7 +1270,7 @@ function changeProfileOrProg(f, el, v) {
     if (e && nv && nv !== e.name) { const old = exKey(e.name); for (const w of state.weeks) for (const { it } of weekItems(w)) if (exKey(it.name) === old) it.name = nv; e.name = nv; }
     return true;
   }
-  if (f === 'wIt') { const x = findItem(el.dataset.k); if (x) x.it[el.dataset.p] = el.dataset.p === 'reps' ? v.trim() : (v === '' ? '' : num(v)); return true; }
+  if (f === 'wIt') { const x = findItem(el.dataset.k); if (x) x.it[el.dataset.p] = el.dataset.p === 'reps' || el.dataset.p === 'note' ? v.trim() : (v === '' ? '' : num(v)); return true; }
   return false;
 }
 
@@ -1365,6 +1369,7 @@ $app.addEventListener('change', e => {
   else if (f === 'exName') findEx(c, el.dataset.d, el.dataset.e).ex.name = v.trim();
   else if (f === 'exPick') { const { ex } = findEx(c, el.dataset.d, el.dataset.e);
     if (v === '__other') { ex.custom = true; if (patternOf(ex.name)) ex.name = ''; } else { ex.custom = false; ex.name = v; ex.pattern = patternOf(v) || ex.pattern; } }
+  else if (f === 'exNote') findEx(c, el.dataset.d, el.dataset.e).ex.note = v.trim();
   else if (f === 'exPattern') findEx(c, el.dataset.d, el.dataset.e).ex.pattern = v;
   else if (f === 'warm') warm(c)[el.dataset.p] = num(v);
   else if (f === 'ex') { const { ex } = findEx(c, el.dataset.d, el.dataset.e); ex[el.dataset.p] = el.dataset.p === 'increment' ? num(v) : (v === '' ? '' : num(v)); }
