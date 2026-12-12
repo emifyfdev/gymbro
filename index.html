@@ -33,6 +33,7 @@
   --input:#0f141b;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   padding-bottom:calc(72px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
@@ -49,9 +50,9 @@ main{padding:12px 16px;max-width:640px;margin:0 auto}
 .small{font-size:13px}
 label{display:block;font-size:12px;color:var(--muted);margin-bottom:8px}
 label input,label select{margin-top:4px}
-input,select{width:100%;font:inherit;font-size:16px;color:var(--text);background:var(--input);border:1px solid var(--line);
+input,select,textarea{width:100%;font:inherit;font-size:16px;color:var(--text);background:var(--input);border:1px solid var(--line);
   border-radius:10px;padding:9px 10px;min-width:0}
-input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
 button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:9px 12px}
 button.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent);font-weight:600}
 button.ghost{background:transparent;border-color:transparent;color:var(--muted);padding:6px 8px}
@@ -118,21 +119,31 @@ button.add{width:100%;margin-top:8px;border-style:dashed;color:var(--muted);back
 .swipe{display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;transition:height .2s;scroll-snap-type:x mandatory;align-items:flex-start;scrollbar-width:none;overscroll-behavior-x:contain}
 .swipe::-webkit-scrollbar{display:none}
 .slide{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
+textarea{resize:vertical;font-size:14px;line-height:1.35}
+select.prof{width:auto;max-width:45%;font-size:14px;padding:6px 8px}
+button.opt{display:block;width:100%;text-align:left;padding:12px;margin-top:8px}
+button.opt b{display:block;font-size:16px;margin-bottom:2px}
+button.opt span{font-size:13px;color:var(--muted)}
+label.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--text);margin:8px 0}
+label.chk input{width:auto;margin:0}
+details summary{cursor:pointer;font-weight:600;padding:6px 0;color:var(--accent)}
+.set-h{font-size:12px;color:var(--muted);margin:10px 0 0;font-weight:600}
 .grp{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted);margin:12px 0 0}
 </style>
 </head>
 <body>
-<header class="top"><h1 id="title">Mi gimnasio</h1><div class="sub" id="subtitle"></div></header>
+<header class="top"><div class="row between"><div style="min-width:0"><h1 id="title">Mi gimnasio</h1><div class="sub" id="subtitle"></div></div><select id="profSel" class="prof" aria-label="Perfil" hidden></select></div></header>
 <main id="app"><div class="empty">Cargando…</div></main>
 <nav class="tabs" id="tabs">
-  <button data-tab="cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario</button>
-  <button data-tab="rut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>Rutina</button>
+  <button data-tab="cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="tl">Calendario</span></button>
+  <button data-tab="rut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg><span class="tl">Rutina</span></button>
   <button data-tab="pro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progreso</button>
   <button data-tab="aju"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Ajustes</button>
 </nav>
 <div class="toast" id="toast"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 
+<script src="programas-na.js"></script>
 <script>
 "use strict";
 /* ============ Constantes ============ */
@@ -183,8 +194,28 @@ async function dbSet(key, val) {
 }
 
 /* ============ Estado ============ */
+/* root = { profiles: [{ id, name, type: 'ciclo' | 'prog', data }], activeProfileId }
+   state = data del perfil activo (todo el código de cada modo trabaja sobre state). */
+let root = null;
 let state = null;
-const ui = { tab: 'cal', week: null, open: null };
+const ui = { tab: 'cal', week: null, open: null, dayId: null, progId: null };
+function profile() { return root.profiles.find(x => x.id === root.activeProfileId) || root.profiles[0]; }
+function useProfile(id) {
+  root.activeProfileId = id; state = profile().data;
+  ui.week = null; ui.dayId = null; ui.open = null; ui.progId = null;
+}
+function progDefault(seed) {
+  const d = { programs: [], currentId: null, logs: {} };
+  if (seed && window.SEED_NA) for (const t of window.SEED_NA) { const pr = parseProgram(t); if (pr) d.programs.push(pr); }
+  const ps = sortedProgs(d); d.currentId = ps.length ? ps[ps.length - 1].id : null;
+  return d;
+}
+function addProfile(name, type, seed) {
+  const pr = { id: uid(), name: name || (type === 'prog' ? 'Programas' : 'Ciclo'), type, data: type === 'prog' ? progDefault(seed) : defaultState() };
+  root.profiles.push(pr); useProfile(pr.id);
+  ui.tab = type === 'prog' ? 'cal' : 'rut';
+  return pr;
+}
 let saveTimer = null;
 
 function mondayOf(d) {
@@ -210,21 +241,29 @@ function defaultState() {
   return { version: 1, settings: { progression: 5, deload: 50, deloadMode: 'weight', defaultIncrement: 2.5 },
     cycles: [c], activeCycleId: c.id };
 }
-function cycle() { return state.cycles.find(c => c.id === state.activeCycleId) || state.cycles[0]; }
+function cycle() { if (!state || !state.cycles) return null; return state.cycles.find(c => c.id === state.activeCycleId) || state.cycles[0]; }
 
 function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
-    try { await dbSet('state', state); }
-    catch (e) { try { localStorage.setItem('mi-gimnasio', JSON.stringify(state)); } catch (_) {} }
+    try { await dbSet('state', root); }
+    catch (e) { try { localStorage.setItem('mi-gimnasio', JSON.stringify(root)); } catch (_) {} }
   }, 150);
+}
+/* Acepta el formato nuevo (perfiles) o el viejo (un solo ciclo) y devuelve root. */
+function toRoot(s) {
+  if (!s) return null;
+  if (Array.isArray(s.profiles)) return s;
+  if (Array.isArray(s.cycles) && s.settings) { const id = uid(); return { version: 2, profiles: [{ id, name: 'Yo', type: 'ciclo', data: s }], activeProfileId: id }; }
+  return null;
 }
 async function load() {
   let s = null;
   try { s = await dbGet('state'); } catch (e) {}
   if (!s) { try { const t = localStorage.getItem('mi-gimnasio'); if (t) s = JSON.parse(t); } catch (e) {} }
-  state = s || defaultState();
-  if (!s) save();
+  root = toRoot(s) || { version: 2, profiles: [], activeProfileId: null };
+  if (root.profiles.length) useProfile(root.activeProfileId || root.profiles[0].id);
+  if (s && !s.profiles) save();
   try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
 }
 
@@ -311,14 +350,35 @@ const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
 function render() {
-  const c = cycle();
-  if (ui.week == null) ui.week = currentWeek(c);
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab));
-  document.getElementById('subtitle').textContent = c.name;
-  const titles = { cal: 'Calendario', rut: 'Rutina base (semana 1)', pro: 'Progreso', aju: 'Ajustes' };
-  document.getElementById('title').textContent = titles[ui.tab];
-  const views = { cal: viewCal, rut: viewRut, pro: viewPro, aju: viewAju };
-  const next = document.createElement('main'); next.id = 'app'; next.innerHTML = views[ui.tab](c);
+  const tabs = document.getElementById('tabs'), ps = document.getElementById('profSel');
+  const $t = document.getElementById('title'), $s = document.getElementById('subtitle');
+  let html;
+  if (!root.profiles.length) {
+    tabs.hidden = true; ps.hidden = true; $t.textContent = 'Mi gimnasio'; $s.textContent = '';
+    html = viewOnboard();
+  } else {
+    tabs.hidden = false;
+    const pr = profile(), isProg = pr.type === 'prog';
+    ps.hidden = root.profiles.length < 2;
+    ps.innerHTML = root.profiles.map(x => `<option value="${x.id}" ${x.id === pr.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+    const tl = document.querySelectorAll('#tabs .tl');
+    tl[0].textContent = isProg ? 'Entreno' : 'Calendario'; tl[1].textContent = isProg ? 'Programas' : 'Rutina';
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab));
+    const who = root.profiles.length > 1 ? pr.name + ' · ' : '';
+    if (isProg) {
+      const cur = currentProg();
+      $s.textContent = who + (cur ? cur.name : 'Sin programas');
+      $t.textContent = { cal: 'Entreno', rut: 'Programas', pro: 'Progreso', aju: 'Ajustes' }[ui.tab];
+      html = { cal: viewProgCal, rut: viewProgList, pro: viewProgPro, aju: viewProgAju }[ui.tab]();
+    } else {
+      const c = cycle();
+      if (ui.week == null) ui.week = currentWeek(c);
+      $s.textContent = who + c.name;
+      $t.textContent = { cal: 'Calendario', rut: 'Rutina base (semana 1)', pro: 'Progreso', aju: 'Ajustes' }[ui.tab];
+      html = { cal: viewCal, rut: viewRut, pro: viewPro, aju: viewAju }[ui.tab](c);
+    }
+  }
+  const next = document.createElement('main'); next.id = 'app'; next.innerHTML = html;
   morph($app, next);
   setupSwipe();
 }
@@ -584,7 +644,7 @@ function viewPro(c) {
 
 function viewAju(c) {
   const st = state.settings;
-  return `<div class="card"><h2>Progresión</h2>
+  return profilesCard() + `<div class="card"><h2>Progresión</h2>
     <label>Subida de volumen por semana (%)<input type="number" inputmode="decimal" step="any" data-f="set" data-p="progression" value="${st.progression}"></label>
     <label>Volumen de la semana 5 (% de la semana 1)<input type="number" inputmode="decimal" step="any" data-f="set" data-p="deload" value="${st.deload}"></label>
     <label>Cómo bajar el volumen en la semana 5<select data-f="set" data-p="deloadMode">
@@ -603,6 +663,291 @@ function viewAju(c) {
     <div class="row"><button class="block" data-a="export">Exportar</button><button class="block" data-a="import">Importar</button></div>
     <p class="hint" id="persist"></p></div>
   <div class="card"><button class="block danger" data-a="wipe">Borrar todos los datos</button></div>`;
+}
+
+/* ============ Modo "Programas del entrenador" ============ */
+/* Un programa = días → bloques (Midline, Lowerbody, Upperbody) → series de rondas → ejercicios.
+   Se carga pegando el texto del PDF. Por ejercicio se anota peso y repes; la app muestra
+   la última vez y el máximo de ese ejercicio en programas anteriores. */
+const NUM_WORDS = { uno: 1, un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10,
+  once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19,
+  veinte: 20, veintiuno: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27,
+  veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90,
+  cien: 100, ciento: 100 };
+const deacc = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '');
+function wordsToNum(s) {
+  const d = String(s).match(/\d+/); if (d) return +d[0];
+  let n = 0, any = false;
+  for (const w of deacc(s).toLowerCase().split(/[^a-z]+/)) if (w in NUM_WORDS) { n += NUM_WORDS[w]; any = true; }
+  return any ? n : null;
+}
+const BLOCK_NAMES = { midline: 'Midline', lowerbody: 'Lowerbody', uperbody: 'Upperbody', upperbody: 'Upperbody' };
+const BCOLOR = { Midline: '#10b981', Lowerbody: '#f59e0b', Upperbody: '#3b82f6' };
+const REPS_RE = /^(\d+(?:\s*[-\/]\s*\d+)*(?:\s*(?:\+|x)\s*\d+(?:\s*[-\/]\s*\d+)*)*)\s+(.+)$/i;
+
+function parseProgram(text) {
+  const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const prog = { id: uid(), name: '', num: null, days: [], createdAt: Date.now() };
+  let day = null, block = null, set = null;
+  const needDay = () => { if (!day) { day = { id: uid(), name: 'Día ' + (prog.days.length + 1), blocks: [] }; prog.days.push(day); block = null; set = null; } };
+  const needBlock = () => { needDay(); if (!block) { block = { name: 'Ejercicios', sets: [] }; day.blocks.push(block); set = null; } };
+  for (const line of lines) {
+    let m;
+    if (!prog.name && !prog.days.length && /program/i.test(line)) {
+      const inner = (line.match(/\(([^)]*)\)/) || [])[1] || line;
+      prog.num = wordsToNum(inner); prog.name = prog.num != null ? 'Programa ' + prog.num : line; continue;
+    }
+    if ((m = line.match(/^d[ií]a\s*(\d+)/i))) { day = { id: uid(), name: 'Día ' + m[1], blocks: [] }; prog.days.push(day); block = null; set = null; continue; }
+    if (/^[A-ZÁÉÍÓÚÑ ]{4,}$/.test(line)) {
+      needDay(); const k = deacc(line).toLowerCase().replace(/\s+/g, '');
+      block = { name: BLOCK_NAMES[k] || line.charAt(0) + line.slice(1).toLowerCase(), sets: [] }; day.blocks.push(block); set = null; continue;
+    }
+    if ((m = line.match(/^(\d+)\)\s*(.*)$/))) {
+      needBlock();
+      const rm = m[2].match(/([a-záéíóú]+|\d+)\s+(rondas|series|vueltas)/i);
+      set = { rounds: rm ? (wordsToNum(rm[1]) || 1) : 1, items: [] }; block.sets.push(set); continue;
+    }
+    needBlock(); if (!set) { set = { rounds: 1, items: [] }; block.sets.push(set); }
+    const im = line.match(REPS_RE); let reps = '', rest = line;
+    if (im) { reps = im[1].replace(/\s+/g, ' ').trim(); rest = im[2]; }
+    const notes = [];
+    rest = rest.replace(/\(([^)]*)\)/g, (_, x) => { notes.push(x.trim()); return ' '; });
+    rest = rest.replace(/\s*c\.\s*lado\b/i, () => { notes.push('cada lado'); return ' '; });
+    set.items.push({ id: uid(), reps, name: rest.replace(/\s+/g, ' ').trim().replace(/[,:]$/, ''), note: notes.join(' · ') });
+  }
+  prog.days = prog.days.filter(d => d.blocks.some(b => b.sets.some(x => x.items.length)));
+  if (!prog.days.length) return null;
+  if (!prog.name) prog.name = 'Programa';
+  return prog;
+}
+/* Repes totales de una indicación: "8/8" = 16, "25-30" = 25, "1/1 + 2 x 8" = 18. */
+function repsNum(r) {
+  let t = 0;
+  for (const part of String(r || '').split('+')) {
+    const p = part.trim(); if (!p) continue;
+    const xm = p.match(/^(\d+)\s*x\s*(.+)$/i);
+    if (xm) { t += +xm[1] * repsNum(xm[2]); continue; }
+    t += p.split('/').reduce((a, q) => a + (parseInt(q.split('-')[0], 10) || 0), 0);
+  }
+  return t;
+}
+function sortedProgs(d) { return [...(d || state).programs].sort((a, b) => ((a.num ?? 1e9) - (b.num ?? 1e9)) || (a.createdAt - b.createdAt)); }
+function currentProg() { const ps = sortedProgs(); return ps.find(x => x.id === (ui.progId || state.currentId)) || ps[ps.length - 1] || null; }
+function progItems(pg) { const out = []; for (const d of pg.days) for (const b of d.blocks) for (const st of b.sets) for (const it of st.items) out.push({ d, b, st, it }); return out; }
+const pKey = (pg, it) => `${pg.id}|${it.id}`;
+/* Mismo ejercicio en distintos programas: sin tildes, sin plurales y sin notas que no cambian el peso. */
+const STOP = new Set(['y', 'e', 'o', 'con', 'de', 'del', 'la', 'el', 'los', 'las', 'a', 'ahap', 'sino', 'para', 'en']);
+function exKey(it) {
+  const note = (it.note || '').replace(/cada lado|aguanto[^·]*|supervisi[oó]n|subir carga/gi, '');
+  return deacc(it.name + ' ' + note).toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ')
+    .filter(w => w && !STOP.has(w)).map(w => w.length > 3 ? w.replace(/s$/, '') : w).join(' ');
+}
+function itemVol(st, it, lg) { return st.rounds * repsNum((lg && lg.reps) || it.reps) * num(lg && lg.weight); }
+/* Historial de pesos por ejercicio, en orden de programa. */
+function progHistory() {
+  const h = {}, ps = sortedProgs();
+  ps.forEach((pg, order) => {
+    for (const { it } of progItems(pg)) {
+      const lg = state.logs[pKey(pg, it)];
+      if (!lg || !(num(lg.weight) > 0)) continue;
+      (h[exKey(it)] = h[exKey(it)] || []).push({ pg, it, w: num(lg.weight), order });
+    }
+  });
+  return h;
+}
+function lastAndMax(hist, pg, it) {
+  const ps = sortedProgs(), myOrder = ps.findIndex(x => x.id === pg.id);
+  const list = (hist[exKey(it)] || []).filter(e => e.pg.id !== pg.id);
+  const before = list.filter(e => e.order < myOrder);
+  return { last: before.length ? before[before.length - 1] : null, max: list.length ? Math.max(...list.map(e => e.w)) : 0 };
+}
+
+function viewProgCal() {
+  const pg = currentProg();
+  if (!pg) return `<div class="card empty"><p>Todavía no hay programas.</p><button class="primary" data-a="tab" data-v="rut">Agregar programa</button></div>`;
+  ui.progId = pg.id;
+  const ps = sortedProgs(), hist = progHistory();
+  const all = progItems(pg), doneAll = all.filter(x => (state.logs[pKey(pg, x.it)] || {}).done).length;
+  const volAll = all.reduce((a, x) => a + itemVol(x.st, x.it, state.logs[pKey(pg, x.it)]), 0);
+  let h = `<div class="card"><label>Programa<select data-f="progPick">${ps.slice().reverse().map(x => `<option value="${x.id}" ${x.id === pg.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+    <div class="row between"><span class="small muted">${doneAll}/${all.length} hechos</span><span class="vm">${kg(volAll)} <span class="muted small">volumen</span></span></div></div>`;
+  if (!pg.days.some(d => d.id === ui.dayId)) {
+    const firstOpen = pg.days.find(d => progItems({ days: [d] }).some(x => !(state.logs[pKey(pg, x.it)] || {}).done));
+    ui.dayId = (firstOpen || pg.days[0]).id;
+  }
+  const tabs = [], slides = [];
+  for (const d of pg.days) {
+    const items = progItems({ days: [d] });
+    const done = items.filter(x => (state.logs[pKey(pg, x.it)] || {}).done).length;
+    let dayVol = 0, body = '';
+    for (const b of d.blocks) {
+      const color = BCOLOR[b.name] || '#64748b';
+      body += `<div class="blk" style="--c:${color}"><div class="blk-h"><span class="badge">${esc(b.name.charAt(0))}</span>${esc(b.name)}</div>`;
+      b.sets.forEach((st, si) => {
+        body += `<div class="set-h">${si + 1}) ${st.rounds} ${st.rounds === 1 ? 'ronda' : 'rondas'}</div>`;
+        for (const it of st.items) {
+          const k = pKey(pg, it), lg = state.logs[k] || {}, open = ui.open === k, w = num(lg.weight);
+          const v = itemVol(st, it, lg); dayVol += v;
+          const { last, max } = lastAndMax(hist, pg, it);
+          body += `<div class="sess-ex">
+            <button class="check ${lg.done ? 'on' : ''}" data-a="pdone" data-k="${k}" aria-label="Marcar hecho">${lg.done ? '✓' : ''}</button>
+            <div class="body" data-a="popen" data-k="${k}">
+              <div class="row between"><span class="name">${esc(it.name)}</span><span class="vm small">${v ? kg(v) : ''}</span></div>
+              <div class="small muted">${esc(it.note)}</div>
+              <div class="big">${esc(lg.reps || it.reps || '—')} <span class="muted small">repes</span> · ${w ? `<b>${kg(w)}</b>` : '<span class="muted small">sin peso</span>'}</div>
+              <div class="small muted">${last ? `Última: ${kg(last.w)} (${esc(last.pg.name)})` : ''}${max ? `${last ? ' · ' : ''}Máx: ${kg(max)}` : ''}</div>
+              ${open ? `<div class="edit">
+                <div class="grid4" style="grid-template-columns:1fr 1fr">
+                  <label>Peso kg<input type="number" inputmode="decimal" step="any" data-f="plog" data-p="weight" data-k="${k}" value="${lg.weight ?? ''}" placeholder="${last ? fmt(last.w) : ''}"></label>
+                  <label>Repes<input data-f="plog" data-p="reps" data-k="${k}" value="${esc(lg.reps || it.reps)}"></label>
+                </div>
+                <div class="row between" style="margin-top:8px">
+                  ${last ? `<button class="ghost" data-a="puse" data-k="${k}" data-v="${last.w}">Usar ${kg(last.w)}</button>` : '<span></span>'}
+                  <button class="primary" data-a="popen" data-k="">Listo</button>
+                </div>
+                <p class="hint">El volumen es rondas × repes × peso (${st.rounds} × ${repsNum(lg.reps || it.reps)} × peso).</p>
+              </div>` : ''}
+            </div></div>`;
+        }
+      });
+      body += `</div>`;
+    }
+    tabs.push(`<button class="${d.id === ui.dayId ? 'on' : ''}" data-a="day" data-v="${d.id}">${esc(d.name)}<small>${done}/${items.length} ${done === items.length ? '✓' : ''}</small></button>`);
+    slides.push(`<div class="slide" data-day="${d.id}"><div class="card"><div class="row between"><h2>${esc(d.name)}</h2><span class="small muted">${esc(pg.name)}</span></div>
+      ${body}
+      <div class="row between" style="border-top:1px solid var(--line);padding-top:10px;margin-top:4px">
+        <span class="small muted">${done}/${items.length} hechos</span><span class="vm">Total: ${kg(dayVol)}</span></div></div></div>`);
+  }
+  h += `<div class="daytabs">${tabs.join('')}</div><div class="swipe" id="swipe">${slides.join('')}</div>
+    <p class="hint" style="text-align:center">${pg.days.length > 1 ? 'Deslizá a los costados para cambiar de día · ' : ''}Tocá un ejercicio para anotar el peso.</p>`;
+  return h;
+}
+
+function viewProgList() {
+  const ps = sortedProgs().reverse();
+  let h = `<div class="card"><h2>Agregar programa</h2>
+    <p class="hint" style="margin:0 0 8px">Abrí el PDF, copiá todo el texto y pegalo acá. La app arma los días, bloques, rondas y ejercicios.</p>
+    <textarea id="ptext" rows="6" placeholder="Programming De Na (Cuarenta y Nueve)&#10;Día 1&#10;MIDLINE&#10;1) Completar cuatro rondas, combinando&#10;20 Crunches&#10;…"></textarea>
+    <button class="primary block" style="margin-top:8px" data-a="paddProg">Agregar programa</button></div>`;
+  if (!ps.length) return h + `<div class="card empty">Todavía no hay programas.</div>`;
+  for (const pg of ps) {
+    const items = progItems(pg), done = items.filter(x => (state.logs[pKey(pg, x.it)] || {}).done).length;
+    const cur = currentProg() && currentProg().id === pg.id;
+    h += `<div class="card" ${cur ? 'style="border-color:var(--accent)"' : ''}>
+      <div class="row"><input data-f="progName" data-v="${pg.id}" value="${esc(pg.name)}" style="font-weight:600">
+        <button class="ghost danger" data-a="pdel" data-v="${pg.id}" aria-label="Eliminar programa">✕</button></div>
+      <div class="small muted" style="margin:6px 0">${pg.days.length} días · ${items.length} ejercicios · ${done}/${items.length} hechos${cur ? ' · <b>actual</b>' : ''}</div>
+      <details><summary>Ver ejercicios</summary>${pg.days.map(d => `<div class="small" style="margin-top:6px"><b>${esc(d.name)}</b>${d.blocks.map(b => `<div class="muted">${esc(b.name)}: ${b.sets.map(st => st.items.map(it => `${esc(it.reps)} ${esc(it.name)}`).join(' + ')).join(' | ')}</div>`).join('')}</div>`).join('')}</details>
+      <button class="block" style="margin-top:8px" data-a="ptrain" data-v="${pg.id}">Entrenar este →</button></div>`;
+  }
+  return h;
+}
+
+function viewProgPro() {
+  const ps = sortedProgs();
+  if (!ps.length) return `<div class="card empty">Agregá un programa para ver el progreso.</div>`;
+  const shown = ps.slice(-8);
+  const vols = shown.map(pg => progItems(pg).reduce((a, x) => { const lg = state.logs[pKey(pg, x.it)]; return a + (lg && lg.done ? itemVol(x.st, x.it, lg) : 0); }, 0));
+  const max = Math.max(...vols, 1), W = 320, H = 170, pad = 14, bw = (W - pad * 2) / shown.length;
+  let bars = '';
+  shown.forEach((pg, i) => {
+    const bh = (vols[i] / max) * (H - 50), x = pad + i * bw + bw * 0.18, y = H - 22 - bh, label = pg.num != null ? 'P' + pg.num : 'P' + (i + 1);
+    bars += `${vols[i] ? `<rect x="${x}" y="${y}" width="${bw * 0.64}" height="${bh}" rx="4" fill="var(--accent)"><title>${esc(pg.name)}: ${kg(vols[i])}</title></rect>
+      <text x="${x + bw * 0.32}" y="${y - 5}" text-anchor="middle">${fmt(Math.round(vols[i]))}</text>` : `<rect x="${x + 0.75}" y="${H - 26}" width="${bw * 0.64 - 1.5}" height="3" rx="1.5" fill="var(--line)"></rect>`}
+      <text x="${x + bw * 0.32}" y="${H - 6}" text-anchor="middle">${label}</text>`;
+  });
+  let h = `<div class="card"><h2>Volumen por programa (kg)</h2>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Volumen por programa">${bars}</svg>
+    <p class="hint">Suma de rondas × repes × peso de los ejercicios marcados como hechos.</p></div>`;
+  const hist = progHistory();
+  const rows = Object.values(hist).map(list => ({ list, last: list[list.length - 1], max: Math.max(...list.map(e => e.w)) }))
+    .sort((a, b) => (b.last.order - a.last.order) || a.last.it.name.localeCompare(b.last.it.name));
+  h += `<div class="card"><h2>Pesos por ejercicio</h2>`;
+  if (!rows.length) h += `<p class="hint">Cuando anotes pesos, acá vas a ver la última vez y tu máximo de cada ejercicio.</p>`;
+  else h += `<div class="tablewrap"><table><tr><th>Ejercicio</th><th>Última</th><th>Máx</th><th>Veces</th></tr>${rows.map(r => `<tr>
+      <td>${esc(r.last.it.name)}${r.last.it.note ? `<div class="small muted">${esc(r.last.it.note)}</div>` : ''}</td>
+      <td>${fmt(r.last.w)}<div class="small muted">${r.last.pg.num != null ? 'P' + r.last.pg.num : ''}</div></td>
+      <td><b>${fmt(r.max)}</b></td><td>${r.list.length}</td></tr>`).join('')}</table></div>`;
+  return h + `</div>`;
+}
+
+function viewProgAju() {
+  return profilesCard() + `<div class="card"><h2>Backup</h2>
+    <p class="hint" style="margin-bottom:10px">Tus datos se guardan solo en este celular. Exportá un backup de vez en cuando (guardalo en Drive, mail o WhatsApp).</p>
+    <div class="row"><button class="block" data-a="export">Exportar</button><button class="block" data-a="import">Importar</button></div></div>
+    <div class="card"><button class="block danger" data-a="wipe">Borrar los datos de este perfil</button></div>`;
+}
+
+function profilesCard() {
+  const pr = profile(), many = root.profiles.length > 1;
+  return `<div class="card"><h2>Perfil</h2>
+    <label>Nombre<input data-f="profName" value="${esc(pr.name)}"></label>
+    <p class="hint" style="margin:-2px 0 8px">Tipo: ${pr.type === 'prog' ? 'Programas del entrenador' : 'Ciclo de 5 semanas'}${many ? ' · Cambiá de perfil desde arriba a la derecha.' : ''}</p>
+    <details><summary>+ Nuevo perfil</summary>
+      <label>Nombre<input id="npName" placeholder="Ej: Nai"></label>
+      <label>Tipo<select id="npType"><option value="prog">Programas del entrenador</option><option value="ciclo">Ciclo de 5 semanas</option></select></label>
+      <label class="chk"><input type="checkbox" id="npSeed" checked> Incluir los programas 44 a 48 de Na</label>
+      <button class="primary block" data-a="addProfile">Crear perfil</button></details>
+    ${many ? `<button class="block danger" style="margin-top:8px" data-a="delProfile">Eliminar el perfil "${esc(pr.name)}"</button>` : ''}</div>`;
+}
+
+function viewOnboard() {
+  return `<div class="card"><h2>¡Hola!</h2>
+    <label>¿Quién entrena?<input id="obName" placeholder="Tu nombre"></label>
+    <p class="small" style="margin:12px 0 0"><b>¿Cómo entrenás?</b></p>
+    <button class="opt" data-a="onboard" data-v="prog"><b>Programas del entrenador</b><span>Programas numerados con días, bloques (Midline, Lowerbody, Upperbody) y rondas. Anotás el peso y ves tu última vez y tu máximo.</span></button>
+    <label class="chk"><input type="checkbox" id="obSeed" checked> Incluir los programas 44 a 48 de Na</label>
+    <button class="opt" data-a="onboard" data-v="ciclo"><b>Ciclo de 5 semanas</b><span>Rutina fija con +5% de volumen por semana y descarga en la semana 5.</span></button>
+    <p class="hint">Después podés agregar más perfiles desde Ajustes.</p></div>`;
+}
+
+/* Acciones de perfiles y del modo programas. Devuelve true si la manejó. */
+function handleProfileOrProg(a, el, e) {
+  const val = id => (document.getElementById(id) || {}).value || '';
+  const chk = id => !!(document.getElementById(id) || {}).checked;
+  if (a === 'onboard') { addProfile(val('obName').trim(), el.dataset.v, chk('obSeed')); commit(); return true; }
+  if (a === 'addProfile') {
+    const type = val('npType'); addProfile(val('npName').trim(), type, type === 'prog' && chk('npSeed'));
+    commit(); window.scrollTo(0, 0); toast(`Perfil "${profile().name}" creado`); return true;
+  }
+  if (a === 'delProfile') {
+    const pr = profile();
+    if (!confirm(`¿Eliminar el perfil "${pr.name}" y todos sus datos de este celular?`)) return true;
+    root.profiles = root.profiles.filter(x => x.id !== pr.id); useProfile(root.profiles[0].id); commit(); return true;
+  }
+  if (!root.profiles.length || profile().type !== 'prog') return false;
+  if (a === 'popen') { if (el.classList.contains('body') && e.target.closest('.edit, input')) return true; ui.open = ui.open === el.dataset.k || !el.dataset.k ? null : el.dataset.k; render(); return true; }
+  if (a === 'pdone') { const lg = state.logs[el.dataset.k] = state.logs[el.dataset.k] || {}; lg.done = !lg.done; lg.date = toISO(new Date()); commit(); return true; }
+  if (a === 'puse') { const lg = state.logs[el.dataset.k] = state.logs[el.dataset.k] || {}; lg.weight = num(el.dataset.v); lg.date = toISO(new Date()); commit(); return true; }
+  if (a === 'ptrain') { state.currentId = ui.progId = el.dataset.v; ui.dayId = null; ui.open = null; ui.tab = 'cal'; commit(); window.scrollTo(0, 0); return true; }
+  if (a === 'pdel') {
+    const pg = state.programs.find(x => x.id === el.dataset.v);
+    if (!confirm(`¿Eliminar "${pg.name}" y lo que anotaste en él?`)) return true;
+    state.programs = state.programs.filter(x => x.id !== pg.id);
+    for (const k of Object.keys(state.logs)) if (k.startsWith(pg.id + '|')) delete state.logs[k];
+    if (state.currentId === pg.id) state.currentId = null; if (ui.progId === pg.id) ui.progId = null;
+    commit(); return true;
+  }
+  if (a === 'paddProg') {
+    const ta = document.getElementById('ptext'), pg = parseProgram(ta.value);
+    if (!pg) { toast('No encontré ejercicios. Revisá el texto pegado.'); return true; }
+    if (pg.num != null && state.programs.some(x => x.num === pg.num) && !confirm(`Ya tenés el ${pg.name}. ¿Agregarlo igual?`)) return true;
+    state.programs.push(pg); state.currentId = ui.progId = pg.id; ui.dayId = null; ta.value = '';
+    commit(); toast(`${pg.name} agregado: ${pg.days.length} días, ${progItems(pg).length} ejercicios`); return true;
+  }
+  return false;
+}
+function changeProfileOrProg(f, el, v) {
+  if (f === 'profName') { profile().name = v.trim() || profile().name; return true; }
+  if (!root.profiles.length || profile().type !== 'prog') return false;
+  if (f === 'progPick') { state.currentId = ui.progId = v; ui.dayId = null; ui.open = null; return true; }
+  if (f === 'progName') { const pg = state.programs.find(x => x.id === el.dataset.v); if (pg) pg.name = v.trim() || pg.name; return true; }
+  if (f === 'plog') {
+    const lg = state.logs[el.dataset.k] = state.logs[el.dataset.k] || {};
+    lg[el.dataset.p] = el.dataset.p === 'weight' ? (v === '' ? '' : num(v)) : v.trim();
+    lg.date = toISO(new Date()); return true;
+  }
+  return false;
 }
 
 /* ============ Acciones ============ */
@@ -627,6 +972,7 @@ $app.addEventListener('click', async e => {
     document.querySelectorAll('.daytabs button').forEach(b => b.classList.toggle('on', b.dataset.v === ui.dayId));
     return;
   }
+  if (handleProfileOrProg(a, el, e)) return;
   if (a === 'week') { ui.week = +el.dataset.v; ui.open = null; render(); return; }
   if (a === 'open') { if (e.target.closest('input,select') || (el.classList.contains('body') && e.target.closest('.edit'))) return; ui.open = ui.open === el.dataset.k || !el.dataset.k ? null : el.dataset.k; render(); return; }
   if (a === 'done') {
@@ -669,7 +1015,7 @@ $app.addEventListener('click', async e => {
     commit(); return;
   }
   if (a === 'export') {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(root, null, 2)], { type: 'application/json' });
     const name = `mi-gimnasio-backup-${toISO(new Date())}.json`;
     const file = new File([blob], name, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -681,14 +1027,17 @@ $app.addEventListener('click', async e => {
   }
   if (a === 'import') { document.getElementById('importFile').click(); return; }
   if (a === 'wipe') {
-    if (!confirm('Esto borra TODAS tus rutinas y registros de este celular. ¿Seguro?')) return;
-    state = defaultState(); ui.week = null; ui.tab = 'rut'; commit(); toast('Datos borrados'); return;
+    const pr = profile();
+    if (!confirm(`Esto borra todos los datos del perfil "${pr.name}" en este celular. ¿Seguro?`)) return;
+    pr.data = pr.type === 'prog' ? progDefault(false) : defaultState(); useProfile(pr.id);
+    ui.tab = 'rut'; commit(); toast('Datos borrados'); return;
   }
 });
 
 $app.addEventListener('change', e => {
   const el = e.target, f = el.dataset.f; if (!f) return;
   const c = cycle(), v = el.value;
+  if (changeProfileOrProg(f, el, v)) { commit(); return; }
   if (f === 'cycleName') c.name = v.trim() || c.name;
   else if (f === 'startDate') { if (v) { c.startDate = v; ui.week = null; } }
   else if (f === 'dayName') c.days.find(d => d.id === el.dataset.d).name = v.trim() || 'Día';
@@ -708,20 +1057,33 @@ $app.addEventListener('change', e => {
   commit();
 });
 
+document.getElementById('profSel').addEventListener('change', e => {
+  useProfile(e.target.value); if (profile().type === 'ciclo' && !hasExercises(cycle())) ui.tab = 'rut';
+  save(); render(); window.scrollTo(0, 0);
+});
+
 document.getElementById('importFile').addEventListener('change', async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
   try {
     const data = JSON.parse(await file.text());
-    if (!data || !Array.isArray(data.cycles) || !data.settings) throw new Error('formato');
-    if (!confirm('Esto reemplaza los datos actuales por los del backup. ¿Continuar?')) return;
-    state = data; ui.week = null; commit(); toast('Backup importado');
+    if (Array.isArray(data.profiles)) {
+      if (!confirm('Esto reemplaza TODOS los perfiles de este celular por los del backup. ¿Continuar?')) return;
+      root = data;
+    } else if (Array.isArray(data.cycles) && data.settings && root.profiles.length) {
+      const pr = profile();
+      if (!confirm(`Esto reemplaza los datos del perfil "${pr.name}" por los del backup. ¿Continuar?`)) return;
+      pr.type = 'ciclo'; pr.data = data;
+    } else if (Array.isArray(data.cycles) && data.settings) {
+      root = toRoot(data);
+    } else throw new Error('formato');
+    useProfile(root.activeProfileId || root.profiles[0].id); commit(); toast('Backup importado');
   } catch (err) { toast('El archivo no es un backup válido'); }
 });
 
 /* ============ Inicio ============ */
 (async () => {
   await load();
-  if (!hasExercises(cycle())) ui.tab = 'rut';
+  if (root.profiles.length && profile().type === 'ciclo' && !hasExercises(cycle())) ui.tab = 'rut';
   render();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|anthropic/.test(location.hostname)) {
     try { await navigator.serviceWorker.register('sw.js'); } catch (e) {}
