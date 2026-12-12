@@ -48,6 +48,7 @@ main{padding:12px 16px;max-width:640px;margin:0 auto}
 .between{justify-content:space-between}
 .muted{color:var(--muted)}
 .small{font-size:13px}
+.note{color:var(--accent);margin-top:2px}
 label{display:block;font-size:12px;color:var(--muted);margin-bottom:8px}
 label input,label select{margin-top:4px}
 input,select,textarea{width:100%;font:inherit;font-size:16px;color:var(--text);background:var(--input);border:1px solid var(--line);
@@ -142,6 +143,7 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0;color:var(--accent)
 </nav>
 <div class="toast" id="toast"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
+<input type="file" id="pdfFile" accept="application/pdf,.pdf" hidden>
 
 <script>
 "use strict";
@@ -163,6 +165,7 @@ const PATTERNS = [
 const PCOLOR = { A: '#3b82f6', B: '#8b5cf6', C: '#f59e0b', D: '#e11d48', E: '#10b981', F: '#64748b' };
 const patternOf = name => (PATTERNS.find(p => p.ex.includes(name)) || {}).id || '';
 const uid = () => Math.random().toString(36).slice(2, 10);
+const abc = (a, b) => String(a).localeCompare(String(b), 'es', { sensitivity: 'base' });
 
 /* ============ Base de datos local (IndexedDB) ============ */
 const DB_NAME = 'mi-gimnasio', STORE = 'kv';
@@ -382,7 +385,7 @@ function render() {
 /* Actualiza solo lo que cambió en pantalla (en vez de redibujar todo), así no se
    pierde el campo que estás escribiendo ni el botón que estás tocando. */
 function morph(from, to) {
-  for (const a of [...from.attributes]) if (!to.hasAttribute(a.name)) from.removeAttribute(a.name);
+  for (const a of [...from.attributes]) if (!to.hasAttribute(a.name) && !(a.name === 'open' && from.tagName === 'DETAILS')) from.removeAttribute(a.name);
   for (const a of [...to.attributes]) if (from.getAttribute(a.name) !== a.value) from.setAttribute(a.name, a.value);
   const fc = [...from.childNodes], tc = [...to.childNodes];
   tc.forEach((t, i) => {
@@ -432,7 +435,7 @@ function exSelect(day, ex) {
   const other = ex.custom || (ex.name && !known);
   const pat = ex.pattern || patternOf(ex.name);
   let o = `<option value="" ${!ex.name && !other ? 'selected' : ''} disabled>Elegí un ejercicio…</option>`;
-  for (const p of PATTERNS.filter(x => !pat || x.id === pat)) o += `<optgroup label="${p.id} · ${esc(p.name)}">${p.ex.map(n => `<option value="${esc(n)}" ${n === ex.name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`;
+  for (const p of PATTERNS.filter(x => !pat || x.id === pat)) o += `<optgroup label="${p.id} · ${esc(p.name)}">${p.ex.slice().sort(abc).map(n => `<option value="${esc(n)}" ${n === ex.name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`;
   o += `<option value="__other" ${other ? 'selected' : ''}>Otro…</option>`;
   return `<select data-f="exPick" data-d="${day.id}" data-e="${ex.id}">${o}</select>` +
     (other ? `<input style="margin-top:6px" placeholder="Nombre del ejercicio" data-f="exName" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.name)}">
@@ -514,9 +517,9 @@ function viewCal(c) {
           <div class="small muted">${changed ? `Sugerido: ${fmt(r.planned.sets)} × ${fmt(r.planned.reps)} · ${kg(r.planned.weight)} — <b>editado</b>` : ''}</div>
           ${open ? `<div class="edit">
             <div class="grid3">
-              <label>Series<input type="number" inputmode="numeric" data-f="log" data-p="sets" data-k="${k}" value="${r.eff.sets}"></label>
-              <label>Repes<input type="number" inputmode="numeric" data-f="log" data-p="reps" data-k="${k}" value="${r.eff.reps}"></label>
-              <label>Peso kg<input type="number" inputmode="decimal" step="any" data-f="log" data-p="weight" data-k="${k}" value="${r.eff.weight}"></label>
+              <label>Series<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="log" data-p="sets" data-k="${k}" value="${r.eff.sets}"></label>
+              <label>Repes<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="log" data-p="reps" data-k="${k}" value="${r.eff.reps}"></label>
+              <label>Peso kg<input type="text" inputmode="decimal" autocomplete="off" data-f="log" data-p="weight" data-k="${k}" value="${r.eff.weight}"></label>
             </div>
             <div class="row between" style="margin-top:8px">
               <button class="ghost" data-a="reset" data-k="${k}">Volver al sugerido</button>
@@ -549,12 +552,12 @@ function viewRut(c) {
   h += `<div class="card"><h2>En todas las sesiones</h2>
     <div class="small"><b>1 · Movilidad:</b> ${MOBILITY.join(', ')}</div>
     <div class="grid4" style="grid-template-columns:1fr 1fr;margin:6px 0 12px">
-      <label>Series<input type="number" inputmode="numeric" data-f="warm" data-p="mobSets" value="${wm.mobSets}"></label>
-      <label>Repes<input type="number" inputmode="numeric" data-f="warm" data-p="mobReps" value="${wm.mobReps}"></label></div>
+      <label>Series<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="warm" data-p="mobSets" value="${wm.mobSets}"></label>
+      <label>Repes<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="warm" data-p="mobReps" value="${wm.mobReps}"></label></div>
     <div class="small"><b>2 · Zona media:</b> ${CORE.join(', ')}</div>
     <div class="grid4" style="grid-template-columns:1fr 1fr;margin-top:6px">
       <label>Series (3 o 4)<select data-f="warm" data-p="coreSets">${[3, 4].map(n => `<option ${wm.coreSets == n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <label>Segundos<input type="number" inputmode="numeric" data-f="warm" data-p="coreSecs" value="${wm.coreSecs}"></label></div>
+      <label>Segundos<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="warm" data-p="coreSecs" value="${wm.coreSecs}"></label></div>
     <p class="hint"><b>3 · Desarrollo:</b> en cada día elegí al menos un ejercicio de cada patrón (A–E). F es opcional.</p></div>`;
   for (const day of c.days) {
     let dayVol = 0;
@@ -564,9 +567,9 @@ function viewRut(c) {
         <div class="row" style="align-items:flex-start"><div style="flex:1;min-width:0">${exSelect(day, ex)}</div>
         <button class="ghost danger" data-a="delEx" data-d="${day.id}" data-e="${ex.id}" aria-label="Eliminar">✕</button></div>
         <div class="grid4" style="margin-top:6px">
-          <label>Series<input type="number" inputmode="numeric" data-f="ex" data-p="sets" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.sets)}"></label>
-          <label>Repes<input type="number" inputmode="numeric" data-f="ex" data-p="reps" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.reps)}"></label>
-          <label>Peso kg<input type="number" inputmode="decimal" step="any" data-f="ex" data-p="weight" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.weight)}"></label>
+          <label>Series<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="ex" data-p="sets" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.sets)}"></label>
+          <label>Repes<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="ex" data-p="reps" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.reps)}"></label>
+          <label>Peso kg<input type="text" inputmode="decimal" autocomplete="off" data-f="ex" data-p="weight" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.weight)}"></label>
           <label>Salto kg<select data-f="ex" data-p="increment" data-d="${day.id}" data-e="${ex.id}">
             ${[1, 1.25, 2, 2.5, 5].map(o => `<option value="${o}" ${num(ex.increment || state.settings.defaultIncrement) === o ? 'selected' : ''}>${fmt(o)}</option>`).join('')}</select></label>
         </div>
@@ -642,8 +645,8 @@ function viewPro(c) {
 function viewAju(c) {
   const st = state.settings;
   return profilesCard() + `<div class="card"><h2>Progresión</h2>
-    <label>Subida de volumen por semana (%)<input type="number" inputmode="decimal" step="any" data-f="set" data-p="progression" value="${st.progression}"></label>
-    <label>Volumen de la semana 5 (% de la semana 1)<input type="number" inputmode="decimal" step="any" data-f="set" data-p="deload" value="${st.deload}"></label>
+    <label>Subida de volumen por semana (%)<input type="text" inputmode="decimal" autocomplete="off" data-f="set" data-p="progression" value="${st.progression}"></label>
+    <label>Volumen de la semana 5 (% de la semana 1)<input type="text" inputmode="decimal" autocomplete="off" data-f="set" data-p="deload" value="${st.deload}"></label>
     <label>Cómo bajar el volumen en la semana 5<select data-f="set" data-p="deloadMode">
       <option value="weight" ${st.deloadMode === 'weight' ? 'selected' : ''}>Bajar el peso (mismas series y repes)</option>
       <option value="sets" ${st.deloadMode === 'sets' ? 'selected' : ''}>Bajar las series (mismo peso)</option></select></label>
@@ -700,10 +703,11 @@ function newWeek(copyFrom) {
   const days = copyFrom ? copyFrom.days : [{ name: 'Día 1' }, { name: 'Día 2' }];
   const wk = { id: uid(), name: 'Semana ' + n, date: toISO(new Date()), createdAt: Date.now(),
     days: days.map(d => ({ id: uid(), name: d.name, blocks: Object.fromEntries(WBLOCKS.map(b => [b.id,
-      copyFrom ? (d.blocks[b.id] || []).map(it => ({ id: uid(), name: it.name, sets: it.sets, reps: it.reps, weight: it.weight, done: false })) : []])) })) };
+      copyFrom ? (d.blocks[b.id] || []).map(it => ({ id: uid(), name: it.name, sets: it.sets, reps: it.reps, weight: it.weight, note: it.note || '', done: false })) : []])) })) };
   state.weeks.push(wk); state.currentId = ui.weekId = wk.id; ui.dayId = null; ui.open = null; ui.adding = null;
   return wk;
 }
+const sortedCat = id => state.catalog[id].slice().sort((a, b) => abc(a.name, b.name));
 function currentWeekW() { return state.weeks.find(x => x.id === (ui.weekId || state.currentId)) || state.weeks[state.weeks.length - 1] || null; }
 function weekItems(wk) { const out = []; for (const d of wk.days) for (const b of WBLOCKS) for (const it of (d.blocks[b.id] || [])) out.push({ d, b: b.id, it }); return out; }
 function findItem(id) { for (const wk of state.weeks) for (const x of weekItems(wk)) if (x.it.id === id) return { wk, ...x }; return null; }
@@ -741,22 +745,297 @@ function repsNum(r) {
 const exNorm = s => deacc(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 /* Última vez y máximo de un ejercicio en semanas anteriores. */
 function lastMaxW(wk, name) {
-  const key = exNorm(name), idx = state.weeks.indexOf(wk);
+  const key = exKey(name), idx = state.weeks.indexOf(wk);
   let last = null, max = 0;
   state.weeks.forEach((w, i) => {
     if (w === wk) return;
-    for (const { it } of weekItems(w)) if (exNorm(it.name) === key && num(it.weight) > 0) {
+    for (const { it } of weekItems(w)) if (exKey(it.name) === key && num(it.weight) > 0) {
       max = Math.max(max, num(it.weight)); if (i < idx) last = { w: num(it.weight), week: w };
     }
   });
   return { last, max };
 }
 
+/* Lector de texto de PDF propio (funciona sin internet). */
+/* Lector mínimo de texto de PDF (sin librerías): sirve para PDFs simples como los que exporta Word.
+   Devuelve el texto en líneas, ordenado por página y posición. */
+async function pdfText(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = ''; for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  const objs = {};
+  const objRe = /(\d+)\s+(\d+)\s+obj\b/g; let m;
+  while ((m = objRe.exec(bin))) {
+    const start = m.index + m[0].length, end = bin.indexOf('endobj', start); if (end < 0) break;
+    let body = bin.slice(start, end), stream = null;
+    const si = body.search(/\bstream\r?\n/);
+    if (si >= 0) {
+      const ds = si + body.slice(si).match(/^stream\r?\n/)[0].length;
+      const lm = body.slice(0, si).match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/);
+      let de = lm ? ds + +lm[1] : body.lastIndexOf('endstream');
+      if (de > body.length || body.slice(de, de + 30).indexOf('endstream') < 0) de = body.lastIndexOf('endstream');
+      stream = body.slice(ds, de); body = body.slice(0, si);
+    }
+    objs[m[1]] = { dict: body, stream };
+    objRe.lastIndex = end;
+  }
+  const toBytes = s => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 255; return u; };
+  async function inflate(s) {
+    const ds = new DecompressionStream('deflate'), w = ds.writable.getWriter();
+    w.write(toBytes(s)).catch(() => {}); w.close().catch(() => {});
+    const out = new Uint8Array(await new Response(ds.readable).arrayBuffer());
+    let r = ''; for (let i = 0; i < out.length; i += 8192) r += String.fromCharCode.apply(null, out.subarray(i, i + 8192));
+    return r;
+  }
+  const dataCache = {};
+  async function data(n) {
+    if (n in dataCache) return dataCache[n];
+    const o = objs[n]; if (!o || o.stream == null) return (dataCache[n] = '');
+    let s = o.stream;
+    if (/\/FlateDecode/.test(o.dict)) { try { s = await inflate(s); } catch (e) { s = ''; } }
+    return (dataCache[n] = s);
+  }
+  const ref = (dict, key) => { const r = dict.match(new RegExp('/' + key + '\\s+(\\d+)\\s+\\d+\\s+R')); return r ? r[1] : null; };
+  const dictOf = (dict, key) => {   // devuelve el texto de un diccionario <<...>> (directo o referenciado)
+    const i = dict.search(new RegExp('/' + key + '\\s*(<<|\\d+\\s+\\d+\\s+R)')); if (i < 0) return '';
+    const rest = dict.slice(i + key.length + 1).trimStart();
+    if (!rest.startsWith('<<')) { const r = rest.match(/^(\d+)/); return objs[r[1]] ? objs[r[1]].dict : ''; }
+    let depth = 0;
+    for (let j = 0; j < rest.length; j++) {
+      if (rest.startsWith('<<', j)) { depth++; j++; } else if (rest.startsWith('>>', j)) { depth--; j++; if (!depth) return rest.slice(0, j + 1); }
+    }
+    return rest;
+  };
+  /* Fuentes: tabla ToUnicode, si es de 2 bytes y anchos de cada carácter. */
+  const fontCache = {};
+  const win = new TextDecoder('windows-1252');
+  async function font(n) {
+    if (fontCache[n]) return fontCache[n];
+    const d = (objs[n] || {}).dict || '', f = { two: /Identity-H|Type0/.test(d), map: null, widths: {}, dw: 500 };
+    const tu = ref(d, 'ToUnicode');
+    if (tu) {
+      const cm = await data(tu), map = {}; f.map = map;
+      const hex = h => parseInt(h, 16), uni = h => String.fromCharCode(...(h.match(/.{1,4}/g) || []).map(hex));
+      for (const b of cm.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const p of b[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]*)>/g)) map[hex(p[1])] = uni(p[2]);
+      for (const b of cm.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const p of b[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(<[0-9a-fA-F]+>|\[[^\]]*\])/g)) {
+        const lo = hex(p[1]), hi = hex(p[2]);
+        if (p[3][0] === '<') { const base = p[3].slice(1, -1); for (let c = lo; c <= hi; c++) map[c] = uni((hex(base) + c - lo).toString(16).padStart(base.length, '0')); }
+        else { const arr = [...p[3].matchAll(/<([0-9a-fA-F]+)>/g)]; for (let c = lo; c <= hi && arr[c - lo]; c++) map[c] = uni(arr[c - lo][1]); }
+      }
+    }
+    if (f.two) {
+      const df = ref(d, 'DescendantFonts') || ((d.match(/\/DescendantFonts\s*\[\s*(\d+)/) || [])[1]);
+      const dd = (objs[df] || {}).dict || '';
+      f.dw = +((dd.match(/\/DW\s+(\d+)/) || [])[1] || 1000);
+      let w = (dd.match(/\/W\s*\[([\s\S]*?\])\s*\]/) || [])[1];
+      if (!w && ref(dd, 'W')) w = ((objs[ref(dd, 'W')] || {}).dict || '').replace(/^\s*\[|\]\s*$/g, '');
+      if (w) {
+        const t = w.match(/\[[^\]]*\]|-?\d+(?:\.\d+)?/g) || [];
+        for (let i = 0; i < t.length;) {
+          const c = +t[i];
+          if (t[i + 1] && t[i + 1][0] === '[') { t[i + 1].slice(1, -1).trim().split(/\s+/).forEach((x, k) => f.widths[c + k] = +x); i += 2; }
+          else { for (let k = c; k <= +t[i + 1]; k++) f.widths[k] = +t[i + 2]; i += 3; }
+        }
+      }
+    } else {
+      const fc = +((d.match(/\/FirstChar\s+(\d+)/) || [])[1] || 0);
+      let ws = (d.match(/\/Widths\s*\[([^\]]*)\]/) || [])[1];
+      if (!ws && ref(d, 'Widths')) ws = ((objs[ref(d, 'Widths')] || {}).dict || '').replace(/[\[\]]/g, '');
+      (ws || '').trim().split(/\s+/).forEach((x, k) => { if (x) f.widths[fc + k] = +x; });
+    }
+    return (fontCache[n] = f);
+  }
+  function decode(f, raw) {   // raw: bytes en string latin1 → {text, width (en milésimas de em)}
+    let text = '', width = 0;
+    if (f.two) for (let i = 0; i + 1 < raw.length; i += 2) {
+      const c = (raw.charCodeAt(i) << 8) | raw.charCodeAt(i + 1);
+      text += f.map && f.map[c] != null ? f.map[c] : String.fromCharCode(c); width += f.widths[c] ?? f.dw;
+    } else for (let i = 0; i < raw.length; i++) {
+      const c = raw.charCodeAt(i);
+      text += f.map && f.map[c] != null ? f.map[c] : win.decode(new Uint8Array([c])); width += f.widths[c] ?? 500;
+    }
+    return { text, width };
+  }
+  /* Tokenizador del contenido de la página. */
+  function* tokens(s) {
+    let i = 0; const n = s.length, ws = /[\s\0]/, delim = /[\s\0()<>\[\]{}\/%]/;
+    while (i < n) {
+      const c = s[i];
+      if (ws.test(c)) { i++; continue; }
+      if (c === '%') { while (i < n && s[i] !== '\n' && s[i] !== '\r') i++; continue; }
+      if (c === '(') {
+        let depth = 1, out = ''; i++;
+        while (i < n && depth) {
+          let ch = s[i++];
+          if (ch === '\\') {
+            const e = s[i++];
+            if (e === 'n') out += '\n'; else if (e === 'r') out += '\r'; else if (e === 't') out += '\t'; else if (e === 'b') out += '\b'; else if (e === 'f') out += '\f';
+            else if (/[0-7]/.test(e)) { let o = e; while (o.length < 3 && /[0-7]/.test(s[i])) o += s[i++]; out += String.fromCharCode(parseInt(o, 8) & 255); }
+            else if (e === '\r') { if (s[i] === '\n') i++; } else if (e !== '\n') out += e;
+            continue;
+          }
+          if (ch === '(') depth++; else if (ch === ')') { depth--; if (!depth) break; }
+          out += ch;
+        }
+        yield { t: 'str', v: out }; continue;
+      }
+      if (c === '<' && s[i + 1] === '<') { yield { t: 'op', v: '<<' }; i += 2; continue; }
+      if (c === '>' && s[i + 1] === '>') { yield { t: 'op', v: '>>' }; i += 2; continue; }
+      if (c === '<') {
+        const e = s.indexOf('>', i); let h = s.slice(i + 1, e).replace(/[^0-9a-fA-F]/g, ''); if (h.length % 2) h += '0';
+        let out = ''; for (let k = 0; k < h.length; k += 2) out += String.fromCharCode(parseInt(h.substr(k, 2), 16));
+        yield { t: 'str', v: out }; i = e + 1; continue;
+      }
+      if (c === '[' || c === ']') { yield { t: c }; i++; continue; }
+      if (c === '/') { let j = i + 1; while (j < n && !delim.test(s[j])) j++; yield { t: 'name', v: s.slice(i + 1, j) }; i = j; continue; }
+      let j = i; while (j < n && !delim.test(s[j])) j++; if (j === i) j++;
+      const w = s.slice(i, j); i = j;
+      yield /^[+-]?(\d+\.?\d*|\.\d+)$/.test(w) ? { t: 'num', v: +w } : { t: 'op', v: w };
+    }
+  }
+  /* Páginas en orden. */
+  const pages = [];
+  const walk = n => {
+    const d = (objs[n] || {}).dict || '';
+    if (/\/Type\s*\/Pages\b/.test(d)) { for (const k of ((d.match(/\/Kids\s*\[([^\]]*)\]/) || [])[1] || '').matchAll(/(\d+)\s+\d+\s+R/g)) walk(k[1]); }
+    else if (/\/Type\s*\/Page\b/.test(d)) pages.push(n);
+  };
+  const rootN = (bin.match(/\/Root\s+(\d+)\s+\d+\s+R/) || [])[1];
+  if (rootN && objs[rootN]) walk(ref(objs[rootN].dict, 'Pages'));
+  if (!pages.length) for (const n in objs) if (/\/Type\s*\/Page\b/.test(objs[n].dict)) pages.push(n);
+  const lines = [];
+  for (const pn of pages) {
+    const pd = objs[pn].dict, res = dictOf(pd, 'Resources'), fdict = dictOf(res, 'Font'), fonts = {};
+    for (const x of fdict.matchAll(/\/([^\s\/<>\[\]()]+)\s+(\d+)\s+\d+\s+R/g)) fonts[x[1]] = await font(x[2]);
+    const cref = pd.match(/\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/); if (!cref) continue;
+    let content = ''; for (const r of cref[1].matchAll(/(\d+)\s+\d+\s+R/g)) content += (await data(r[1])) + '\n';
+    const items = []; let stack = [], f = null, fs = 12, tm = [1, 0, 0, 1, 0, 0], lm = tm.slice(), lead = 0, tc = 0, tw = 0, th = 1, inArr = null;
+    const show = (parts) => {
+      let txt = '', adv = 0; const x0 = tm[4], y0 = tm[5], sc = Math.hypot(tm[0], tm[1]) || 1;
+      for (const p of parts) {
+        if (typeof p === 'number') { if (p < -250 && txt && !txt.endsWith(' ')) txt += ' '; adv -= p / 1000 * fs * th; continue; }
+        if (!f) continue;
+        const d = decode(f, p); txt += d.text; adv += (d.width / 1000 * fs + tc * d.text.length + tw * (d.text.split(' ').length - 1)) * th;
+      }
+      tm[4] += adv * tm[0]; tm[5] += adv * tm[1];
+      if (txt) items.push({ x: x0, y: y0, x2: x0 + adv * sc, size: fs * sc, s: txt });
+    };
+    for (const tk of tokens(content)) {
+      if (tk.t === '[') { inArr = []; continue; }
+      if (tk.t === ']') { stack.push(inArr || []); inArr = null; continue; }
+      if (inArr) { if (tk.t === 'str' || tk.t === 'num') inArr.push(tk.v); continue; }
+      if (tk.t !== 'op') { stack.push(tk.v); continue; }
+      const a = stack; stack = [];
+      switch (tk.v) {
+        case 'BT': tm = [1, 0, 0, 1, 0, 0]; lm = tm.slice(); break;
+        case 'Tf': f = fonts[a[a.length - 2]] || null; fs = +a[a.length - 1] || fs; break;
+        case 'Tm': tm = a.slice(-6).map(Number); lm = tm.slice(); break;
+        case 'Td': case 'TD': { const [tx, ty] = a.slice(-2).map(Number); if (tk.v === 'TD') lead = -ty; lm = [lm[0], lm[1], lm[2], lm[3], lm[4] + tx * lm[0] + ty * lm[2], lm[5] + tx * lm[1] + ty * lm[3]]; tm = lm.slice(); break; }
+        case 'TL': lead = +a[a.length - 1]; break;
+        case 'Tc': tc = +a[a.length - 1]; break;
+        case 'Tw': tw = +a[a.length - 1]; break;
+        case 'Tz': th = (+a[a.length - 1]) / 100; break;
+        case 'T*': lm = [lm[0], lm[1], lm[2], lm[3], lm[4] - lead * lm[2], lm[5] - lead * lm[3]]; tm = lm.slice(); break;
+        case 'Tj': show([a[a.length - 1]]); break;
+        case 'TJ': show(a[a.length - 1] || []); break;
+        case "'": case '"': lm = [lm[0], lm[1], lm[2], lm[3], lm[4] - lead * lm[2], lm[5] - lead * lm[3]]; tm = lm.slice(); show([a[a.length - 1]]); break;
+      }
+    }
+    /* Agrupar en líneas por altura y ordenar de izquierda a derecha. */
+    items.sort((p, q) => (q.y - p.y) || (p.x - q.x));
+    const rows = [];
+    for (const it of items) {
+      const r = rows.find(r => Math.abs(r.y - it.y) < Math.max(2, it.size * 0.35));
+      if (r) r.items.push(it); else rows.push({ y: it.y, items: [it] });
+    }
+    rows.sort((p, q) => q.y - p.y);
+    for (const r of rows) {
+      r.items.sort((p, q) => p.x - q.x);
+      let line = '', end = null;
+      for (const it of r.items) {
+        if (end != null && it.x - end > it.size * 0.15 && !line.endsWith(' ') && !it.s.startsWith(' ')) line += ' ';
+        line += it.s; end = Math.max(end ?? -1e9, it.x2);
+      }
+      line = line.replace(/\s+/g, ' ').trim(); if (line) lines.push(line);
+    }
+  }
+  return lines.join('\n');
+}
+
+/* PDF del PF → semana nueva armada sola. */
+const TENS = { veinte: 20, veinti: 20, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100,
+  once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19 };
+function wordsToNum(t) {   // "Cuarenta y Cuatro" → 44, "48" → 48
+  const d = String(t).match(/\d+/); if (d) return +d[0];
+  let n = 0; for (const w of deacc(t).toLowerCase().split(/[\s-]+/)) n += TENS[w] || NUM_WORDS[w] || 0;
+  return n || null;
+}
+const EX_FIX = [[/\bbycicle\b/gi, 'Bicycle'], [/\btrust\b/gi, 'Thrust'], [/\bupe?rbody\b/gi, 'Upperbody']];
+/* Clave para comparar nombres: sin acentos, sin palabras de relleno, abreviaturas comunes y en cualquier orden. */
+const EX_SYN = { br: 'barra', db: 'mancuernas', dbs: 'mancuernas', band: 'banda', negatives: 'negativos', negativo: 'negativos', lat: 'laterales', lats: 'laterales', lateral: 'laterales' };
+const exKey = s => [...new Set(exNorm(s).split(' ').map(w => EX_SYN[w] || w).filter(w => w && !['con', 'de', 'del', 'y', 'for', 'para', 'c', 'lado', 'el', 'la', 'en'].includes(w)))].sort().join(' ');
+/* Ejercicio de la lista que corresponde a un nombre del PDF: igual, o que difiere en una sola palabra. */
+function catMatch(cat, name) {
+  const k = exKey(name), ws = k.split(' ');
+  let best = null, bestD = 2;
+  for (const e of cat) {
+    const ek = exKey(e.name); if (ek === k) return e;
+    const es = ek.split(' '), [small, big] = es.length < ws.length ? [es, ws] : [ws, es];
+    if (small.length >= 2 && small.every(w => big.includes(w)) && big.length - small.length < bestD) { best = e; bestD = big.length - small.length; }
+  }
+  return best;
+}
+/* Indicaciones que no son parte del nombre: van como nota. */
+const NOTE_RE = /\b(ahap|subir|bajar|carga|aguant\w*|seg|segundos|pausa|lento|tempo|rpe|rir|pesad\w*|livian\w*|max)\b/i;
+function parsePdfWeek(text) {
+  const days = []; let day = null, block = null, sets = 4, title = '';
+  const ensureDay = () => { if (!day) { day = { name: 'Día ' + (days.length + 1), blocks: Object.fromEntries(WBLOCKS.map(b => [b.id, []])) }; days.push(day); } return day; };
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.replace(/\s+/g, ' ').trim(); if (!line) continue;
+    const dm = line.match(/^d[ií]a\s*(\d+)/i);
+    if (dm) { day = null; block = null; ensureDay().name = 'Día ' + dm[1]; continue; }
+    if (/^[A-ZÁÉÍÓÚÑ ]{4,}$/.test(line) && BLOCK_NAMES[deacc(line).toLowerCase().replace(/\s+/g, '')]) { block = BLOCK_NAMES[deacc(line).toLowerCase().replace(/\s+/g, '')]; sets = 4; continue; }
+    if (!title && /program/i.test(line)) { title = line; continue; }
+    if (!block) continue;
+    const rm = line.match(/^\d+\)\s*(.*)$/);
+    if (rm) { const w = rm[1].match(/(\d+|[a-záéíóú]+)\s+(?:rondas?|vueltas?|series?)/i); sets = w ? (+w[1] || NUM_WORDS[deacc(w[1]).toLowerCase()] || 4) : 4; continue; }
+    const m = line.match(REPS_RE); if (!m) continue;
+    let name = m[2].replace(/\s*c\.\s*lado\b/i, ' (c/lado)');
+    for (const [re, to] of EX_FIX) name = name.replace(re, to);
+    const notes = [];
+    name = name.replace(/\(([^)]*)\)/g, (all, inner) => {
+      const parts = inner.split(',').map(t => t.trim()).filter(Boolean), keep = parts.filter(t => !NOTE_RE.test(t));
+      notes.push(...parts.filter(t => NOTE_RE.test(t))); return keep.length ? '(' + keep.join(', ') + ')' : '';
+    }).replace(/\s*,\s*([^,()]*)$/, (all, t) => NOTE_RE.test(t) ? (notes.push(t.trim()), '') : all);
+    name = name.replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').replace(/\s+/g, ' ').trim();
+    ensureDay().blocks[block].push({ name, sets, reps: m[1].replace(/\s+/g, ' ').trim(), note: notes.join(', ') });
+  }
+  const tm = title.match(/\(([^)]+)\)/);
+  return { days: days.filter(d => WBLOCKS.some(b => d.blocks[b.id].length)), prog: tm ? wordsToNum(tm[1]) : null };
+}
+function weekFromPdf(text) {
+  const p = parsePdfWeek(text); if (!p.days.length) return null;
+  const n = state.weeks.length + 1, wk = { id: uid(), name: 'Semana ' + n + (p.prog ? ` · Prog. ${p.prog}` : ''), date: toISO(new Date()), createdAt: Date.now(), days: [] };
+  state.weeks.push(wk); let count = 0, fresh = 0;
+  for (const d of p.days) {
+    const day = { id: uid(), name: d.name, blocks: {} };
+    for (const b of WBLOCKS) day.blocks[b.id] = d.blocks[b.id].map(x => {
+      const cat = state.catalog[b.id], known = catMatch(cat, x.name);
+      if (!known) { cat.push({ name: x.name, reps: x.reps }); fresh++; }
+      const name = known ? known.name : x.name, prev = lastMaxW(wk, name).last; count++;
+      return { id: uid(), name, sets: x.sets, reps: x.reps, weight: prev ? prev.w : '', note: x.note, done: false };
+    });
+    wk.days.push(day);
+  }
+  state.currentId = ui.weekId = wk.id; ui.dayId = null; ui.open = null; ui.adding = null;
+  return { wk, count, fresh };
+}
+
 function viewWeekCal() {
   const wk = currentWeekW();
   if (!wk) return `<div class="card empty"><p><b>Cargá la semana que te mandó tu PF.</b></p>
-    <p class="small">Se crea con Día 1 y Día 2 y los bloques Midline, Lowerbody y Upperbody vacíos. Vos elegís los ejercicios de la lista.</p>
-    <button class="primary" data-a="wNew">+ Nueva semana</button></div>`;
+    <p class="small">Subí el PDF y se arma sola, con los pesos de la última vez. O creala vacía y elegí los ejercicios de la lista.</p>
+    <button class="primary block" data-a="wPdf">📄 Subir el PDF del PF</button>
+    <button class="block" style="margin-top:8px" data-a="wNew">+ Nueva semana a mano</button></div>`;
   ui.weekId = wk.id;
   const all = weekItems(wk), doneAll = all.filter(x => x.it.done).length, volAll = all.reduce((a, x) => a + itVol(x.it), 0);
   let h = `<div class="card"><div class="row" style="align-items:flex-end">
@@ -782,12 +1061,16 @@ function viewWeekCal() {
           <div class="body" data-a="wOpen" data-k="${it.id}">
             <div class="row between"><span class="name">${esc(it.name)}</span><span class="vm small">${v ? kg(v) : ''}</span></div>
             <div class="big">${fmt(it.sets)} × ${esc(it.reps || '—')} · ${num(it.weight) ? `<b>${kg(it.weight)}</b>` : '<span class="muted small">sin peso</span>'}</div>
+            ${it.note ? `<div class="small note">📝 ${esc(it.note)}</div>` : ''}
             <div class="small muted">${last ? `Última: ${kg(last.w)} (${esc(last.week.name)})` : ''}${max ? `${last ? ' · ' : ''}Máx: ${kg(max)}` : ''}</div>
             ${open ? `<div class="edit">
+              <label>Ejercicio<select data-f="wSwap" data-k="${it.id}" data-b="${b.id}">
+                ${sortedCat(b.id).some(e => e.name === it.name) ? '' : `<option selected>${esc(it.name)}</option>`}
+                ${sortedCat(b.id).map(e => `<option value="${esc(e.name)}" ${e.name === it.name ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>
               <div class="grid3">
-                <label>Series<input type="number" inputmode="numeric" data-f="wIt" data-p="sets" data-k="${it.id}" value="${esc(it.sets)}"></label>
+                <label>Series<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="wIt" data-p="sets" data-k="${it.id}" value="${esc(it.sets)}"></label>
                 <label>Repes<input data-f="wIt" data-p="reps" data-k="${it.id}" value="${esc(it.reps)}"></label>
-                <label>Peso kg<input type="number" inputmode="decimal" step="any" data-f="wIt" data-p="weight" data-k="${it.id}" value="${esc(it.weight)}" placeholder="${last ? fmt(last.w) : ''}"></label>
+                <label>Peso kg<input type="text" inputmode="decimal" autocomplete="off" data-f="wIt" data-p="weight" data-k="${it.id}" value="${esc(it.weight)}" placeholder="${last ? fmt(last.w) : ''}"></label>
               </div>
               <div class="row between" style="margin-top:8px">
                 <button class="ghost danger" data-a="wDel" data-k="${it.id}">Quitar</button>
@@ -801,7 +1084,7 @@ function viewWeekCal() {
         const used = new Set(list.map(i => i.name));
         body += `<div class="edit" style="margin-top:8px">
           <select data-f="wPick2" data-d="${d.id}" data-b="${b.id}"><option value="" selected disabled>Elegí un ejercicio de ${b.id}…</option>
-            ${state.catalog[b.id].map(e => `<option value="${esc(e.name)}">${esc(e.name)}${used.has(e.name) ? ' ✓' : ''}</option>`).join('')}
+            ${sortedCat(b.id).map(e => `<option value="${esc(e.name)}">${esc(e.name)}${used.has(e.name) ? ' ✓' : ''}</option>`).join('')}
             <option value="__other">Otro…</option></select>
           ${ui.addingOther ? `<div class="row" style="margin-top:6px"><input id="wOther" placeholder="Nombre del ejercicio"><button class="primary" data-a="wAddOther" data-d="${d.id}" data-b="${b.id}">Agregar</button></div>` : ''}
           <button class="ghost block" data-a="wAdd" data-k="">Cancelar</button></div>`;
@@ -821,9 +1104,10 @@ function viewWeekCal() {
 
 function viewWeekList() {
   let h = `<div class="card"><h2>Nueva semana</h2>
-    <p class="hint" style="margin:0 0 6px">Cuando te llegue la planificación nueva, creá la semana y cargá los ejercicios en Entreno.</p>
-    ${state.weeks.length ? `<label class="chk"><input type="checkbox" id="wCopy"> Copiar los ejercicios de la semana anterior</label>` : ''}
-    <button class="primary block" data-a="wNew">+ Nueva semana</button></div>`;
+    <p class="hint" style="margin:0 0 6px">Cuando te llegue la planificación nueva, subí el PDF y la semana se arma sola (días, bloques, series y repes). También podés crearla vacía y cargarla a mano.</p>
+    <button class="primary block" data-a="wPdf">📄 Subir el PDF del PF</button>
+    ${state.weeks.length ? `<label class="chk" style="margin-top:10px"><input type="checkbox" id="wCopy"> Copiar los ejercicios de la semana anterior</label>` : ''}
+    <button class="block" style="margin-top:8px" data-a="wNew">+ Nueva semana a mano</button></div>`;
   for (const wk of state.weeks.slice().reverse()) {
     const items = weekItems(wk), done = items.filter(x => x.it.done).length, cur = currentWeekW() === wk;
     h += `<div class="card" ${cur ? 'style="border-color:var(--accent)"' : ''}>
@@ -840,22 +1124,25 @@ function viewWeekList() {
 function viewWeekPro() {
   if (!state.weeks.length) return `<div class="card empty">Cargá una semana para ver el progreso.</div>`;
   const shown = state.weeks.slice(-8);
+  const plan = shown.map(wk => weekItems(wk).reduce((a, x) => a + itVol(x.it), 0));
   const vols = shown.map(wk => weekItems(wk).reduce((a, x) => a + (x.it.done ? itVol(x.it) : 0), 0));
-  const max = Math.max(...vols, 1), W = 320, H = 170, pad = 14, bw = (W - pad * 2) / Math.max(shown.length, 4);
+  const max = Math.max(...plan, 1), W = 320, H = 170, pad = 14, bw = (W - pad * 2) / Math.max(shown.length, 4), bwid = bw * 0.64;
   let bars = '';
   shown.forEach((wk, i) => {
-    const bh = (vols[i] / max) * (H - 50), x = pad + i * bw + bw * 0.18, y = H - 22 - bh;
+    const bh = (plan[i] / max) * (H - 50), dh = (vols[i] / max) * (H - 50), x = pad + i * bw + bw * 0.18, y = H - 22 - bh;
     const label = (wk.name.match(/\d+/) || [i + 1])[0];
-    bars += (vols[i] ? `<rect x="${x}" y="${y}" width="${bw * 0.64}" height="${bh}" rx="4" fill="var(--accent)"><title>${esc(wk.name)}: ${kg(vols[i])}</title></rect>
-      <text x="${x + bw * 0.32}" y="${y - 5}" text-anchor="middle">${fmt(Math.round(vols[i]))}</text>` : `<rect x="${x}" y="${H - 25}" width="${bw * 0.64}" height="3" rx="1.5" fill="var(--line)"></rect>`)
+    bars += (plan[i] ? `<rect x="${x + 0.75}" y="${y + 0.75}" width="${bwid - 1.5}" height="${Math.max(0, bh - 1.5)}" rx="4" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 3"><title>${esc(wk.name)}: ${kg(plan[i])} planificado</title></rect>
+      ${dh > 0 ? `<rect x="${x}" y="${H - 22 - dh}" width="${bwid}" height="${dh}" rx="4" fill="var(--accent)"><title>${esc(wk.name)}: ${kg(vols[i])} hecho</title></rect>` : ''}
+      <text x="${x + bw * 0.32}" y="${y - 5}" text-anchor="middle">${fmt(Math.round(plan[i]))}</text>` : `<rect x="${x}" y="${H - 25}" width="${bwid}" height="3" rx="1.5" fill="var(--line)"></rect>`)
       + `<text x="${x + bw * 0.32}" y="${H - 6}" text-anchor="middle">S${label}</text>`;
   });
   let h = `<div class="card"><h2>Volumen por semana (kg)</h2>
     <svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Volumen por semana">${bars}</svg>
-    <p class="hint">Series × repes × peso de los ejercicios marcados como hechos.</p></div>`;
+    <div class="legend"><span><i style="background:var(--accent)"></i>Hecho</span><span><i style="border:1.5px dashed var(--accent);background:transparent"></i>Pendiente</span></div>
+    <p class="hint">Series × repes × peso. La barra se va rellenando a medida que marcás ejercicios como hechos.</p></div>`;
   const by = {};
   state.weeks.forEach((wk, wi) => { for (const { it } of weekItems(wk)) if (num(it.weight) > 0) {
-    const k = exNorm(it.name); (by[k] = by[k] || { name: it.name, list: [] }).list.push({ w: num(it.weight), wk, wi });
+    const k = exKey(it.name); (by[k] = by[k] || { name: it.name, list: [] }).list.push({ w: num(it.weight), wk, wi });
   } });
   const rows = Object.values(by).map(r => ({ ...r, last: r.list[r.list.length - 1], max: Math.max(...r.list.map(e => e.w)) }))
     .sort((a, b) => (b.last.wi - a.last.wi) || a.name.localeCompare(b.name));
@@ -868,7 +1155,13 @@ function viewWeekPro() {
 function viewWeekAju() {
   return profilesCard() + `<div class="card"><h2>Lista de ejercicios</h2>
     <p class="small muted" style="margin:0 0 8px">${WBLOCKS.map(b => `${b.id}: ${state.catalog[b.id].length}`).join(' · ')}</p>
-    ${WBLOCKS.map(b => `<details><summary>${b.id}</summary><div class="small muted">${state.catalog[b.id].map(e => esc(e.name)).join(' · ')}</div></details>`).join('')}
+    <p class="hint" style="margin:0 0 6px">Tocá un bloque para ver, corregir o borrar ejercicios. Si cambiás un nombre, se cambia también en las semanas ya cargadas.</p>
+    ${WBLOCKS.map(b => `<details class="catlist"><summary>${b.id} (${state.catalog[b.id].length})</summary>
+      ${state.catalog[b.id].map((e, i) => ({ e, i })).sort((x, y) => abc(x.e.name, y.e.name)).map(({ e, i }) => `<div class="row" style="margin:4px 0">
+        <input data-f="catName" data-b="${b.id}" data-i="${i}" value="${esc(e.name)}">
+        <button class="ghost danger" data-a="catDel" data-b="${b.id}" data-i="${i}" aria-label="Borrar ${esc(e.name)}">✕</button></div>`).join('')}
+      <div class="row" style="margin:8px 0 4px"><input id="catNew-${b.id}" placeholder="Nuevo ejercicio de ${b.id}"><button class="primary" data-a="catNew" data-b="${b.id}">Agregar</button></div>
+    </details>`).join('')}
     <p class="hint" style="margin:10px 0 6px">¿Te llegó un PDF con ejercicios nuevos? Copiá su texto y pegalo acá: se suman a la lista los que falten.</p>
     <textarea id="catText" rows="4" placeholder="MIDLINE&#10;1) Completar cuatro rondas, combinando&#10;20 Crunches&#10;…"></textarea>
     <button class="block" style="margin-top:8px" data-a="catAdd">Sumar ejercicios a la lista</button></div>
@@ -915,6 +1208,7 @@ function handleProfileOrProg(a, el, e) {
     const copy = (document.getElementById('wCopy') || {}).checked;
     newWeek(copy ? state.weeks[state.weeks.length - 1] : null); ui.tab = 'cal'; commit(); window.scrollTo(0, 0); return true;
   }
+  if (a === 'wPdf') { document.getElementById('pdfFile').click(); return true; }
   if (a === 'wOpen') { if (el.classList.contains('body') && e.target.closest('.edit, input')) return true; ui.open = ui.open === el.dataset.k || !el.dataset.k ? null : el.dataset.k; render(); return true; }
   if (a === 'wDone' && f) { f.it.done = !f.it.done; commit(); return true; }
   if (a === 'wUse' && f) { f.it.weight = num(el.dataset.v); commit(); return true; }
@@ -928,6 +1222,17 @@ function handleProfileOrProg(a, el, e) {
     if (a === 'wDelDay') { const last = w.days[w.days.length - 1]; if (weekItems({ days: [last] }).length && !confirm(`¿Eliminar ${last.name} y sus ejercicios?`)) return true; w.days.pop(); }
     if (a === 'wDelWeek') { if (!confirm(`¿Eliminar ${w.name} y todo lo que anotaste?`)) return true; state.weeks = state.weeks.filter(x => x !== w); if (ui.weekId === w.id) ui.weekId = null; if (state.currentId === w.id) state.currentId = null; }
     commit(); return true;
+  }
+  if (a === 'catDel') {
+    const list = state.catalog[el.dataset.b], e = list[+el.dataset.i];
+    if (e && confirm(`¿Borrar "${e.name}" de la lista? (No se borra de las semanas ya cargadas)`)) { list.splice(+el.dataset.i, 1); commit(); }
+    return true;
+  }
+  if (a === 'catNew') {
+    const inp = document.getElementById('catNew-' + el.dataset.b), name = (inp.value || '').trim(), list = state.catalog[el.dataset.b];
+    if (!name) { toast('Escribí el nombre'); return true; }
+    if (list.some(e => exKey(e.name) === exKey(name))) { toast('Ya está en la lista'); return true; }
+    list.push({ name, reps: '' }); inp.value = ''; commit(); toast(`"${name}" agregado a ${el.dataset.b}`); return true;
   }
   if (a === 'catAdd') {
     const found = parsePdfExercises(val('catText')); let added = 0;
@@ -954,6 +1259,12 @@ function changeProfileOrProg(f, el, v) {
     if (v === '__other') { ui.addingOther = true; return true; }
     const e = state.catalog[el.dataset.b].find(x => x.name === v);
     addToDay(el.dataset.d, el.dataset.b, v, e ? e.reps : ''); return 'done';
+  }
+  if (f === 'wSwap') { const x = findItem(el.dataset.k); if (x && v) { x.it.name = v; if (!num(x.it.weight)) { const l = lastMaxW(x.wk, v).last; if (l) x.it.weight = l.w; } } return true; }
+  if (f === 'catName') {
+    const e = state.catalog[el.dataset.b][+el.dataset.i], nv = v.trim();
+    if (e && nv && nv !== e.name) { const old = exKey(e.name); for (const w of state.weeks) for (const { it } of weekItems(w)) if (exKey(it.name) === old) it.name = nv; e.name = nv; }
+    return true;
   }
   if (f === 'wIt') { const x = findItem(el.dataset.k); if (x) x.it[el.dataset.p] = el.dataset.p === 'reps' ? v.trim() : (v === '' ? '' : num(v)); return true; }
   return false;
@@ -1071,6 +1382,15 @@ document.getElementById('profSel').addEventListener('change', e => {
   save(); render(); window.scrollTo(0, 0);
 });
 
+document.getElementById('pdfFile').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  toast('Leyendo el PDF…');
+  let res = null;
+  try { res = weekFromPdf(await pdfText(await file.arrayBuffer())); } catch (err) { console.error(err); }
+  if (!res) { toast('No pude leer los ejercicios de ese PDF. Creá la semana a mano.'); return; }
+  ui.tab = 'cal'; commit(); window.scrollTo(0, 0);
+  toast(`${res.wk.name}: ${res.wk.days.length} días, ${res.count} ejercicios` + (res.fresh ? ` (${res.fresh} ${res.fresh === 1 ? 'nuevo' : 'nuevos'} en la lista)` : ''));
+});
 document.getElementById('importFile').addEventListener('change', async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
   try {
