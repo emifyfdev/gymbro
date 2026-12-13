@@ -99,6 +99,9 @@ th{color:var(--muted);font-weight:500}
 .toast.show{opacity:1}
 .empty{text-align:center;padding:24px 8px;color:var(--muted)}
 .chart text{fill:var(--muted);font-size:11px}
+.prog th.wk-cur{color:var(--accent)}
+.prog td.wk-cur{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.prog .wk-fut{opacity:.38}
 .legend{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-top:6px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .hint{font-size:13px;color:var(--muted);margin:4px 0 0}
@@ -234,7 +237,7 @@ function newCycle(name, start) {
 }
 function defaultState() {
   const c = newCycle();
-  return { version: 1, settings: { progression: 5, deload: 50, deloadMode: 'weight', defaultIncrement: 2.5 },
+  return { version: 1, settings: { progression: 5, deload: 50, deloadMode: 'weight', defaultIncrement: 2.5, bodyweight: '' },
     cycles: [c], activeCycleId: c.id };
 }
 function cycle() { if (!state || !state.cycles) return null; return state.cycles.find(c => c.id === state.activeCycleId) || state.cycles[0]; }
@@ -269,7 +272,9 @@ async function load() {
 
 /* ============ Cálculos ============ */
 const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : 0; };
-const vol = e => e ? num(e.sets) * num(e.reps) * num(e.weight) : 0;
+const vol = e => e ? num(e.sets) * num(e.reps) * (num(e.weight) + num(e.bwkg)) : 0;
+/* Ejercicios con peso corporal: el peso cargado es solo el lastre extra. */
+const BW_RE = /dominad|fondos|flexion|push.?up|pull.?up|chin.?up|\bdips?\b/i;
 const fix = n => +(+n).toFixed(2);
 const roundTo = (x, inc) => fix(Math.round(x / inc) * inc);
 const fmt = n => (+n || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 });
@@ -284,17 +289,17 @@ function buildPlan(c) {
   const st = state.settings, p = num(st.progression) / 100, dl = num(st.deload) / 100;
   const out = {};
   for (const day of c.days) for (const ex of day.exercises) {
-    const inc = num(ex.increment) || num(st.defaultIncrement) || 2.5;
+    const inc = num(ex.increment) || num(st.defaultIncrement) || 2.5, bwkg = ex.bodyw ? num(st.bodyweight) : 0;
     let prev = null, first = null;
     for (let w = 1; w <= WEEKS; w++) {
       let planned, target;
       if (w === 1) {
-        planned = { sets: num(ex.sets), reps: num(ex.reps), weight: num(ex.weight) };
+        planned = { sets: num(ex.sets), reps: num(ex.reps), weight: num(ex.weight), bwkg };
         target = vol(planned);
       } else if (w < WEEKS) {
         planned = { ...prev };
         target = vol(prev) * (1 + p);
-        if (prev.weight > 0 && prev.sets * prev.reps > 0) {
+        if (!ex.bodyw && prev.weight > 0 && prev.sets * prev.reps > 0) {
           let wt = roundTo(target / (prev.sets * prev.reps), inc);
           if (wt <= prev.weight) wt = fix(prev.weight + inc);   // siempre sube al menos un salto
           planned.weight = wt;
@@ -306,11 +311,11 @@ function buildPlan(c) {
         planned = { ...first };
         target = vol(first) * dl;
         if (st.deloadMode === 'sets') planned.sets = Math.max(1, Math.round(first.sets * dl));
-        else if (first.weight > 0) planned.weight = roundTo(first.weight * dl, inc);
+        else if (!ex.bodyw && first.weight > 0) planned.weight = roundTo(first.weight * dl, inc);
         else planned.reps = Math.max(1, Math.round(first.reps * dl));
       }
       const log = c.logs[logKey(w, day.id, ex.id)];
-      const eff = log ? { sets: num(log.sets), reps: num(log.reps), weight: num(log.weight) } : planned;
+      const eff = log ? { sets: num(log.sets), reps: num(log.reps), weight: num(log.weight), bwkg } : planned;
       out[logKey(w, day.id, ex.id)] = { planned, target, log, eff, prev: w > 1 ? prev : null };
       if (w === 1) first = eff;
       prev = eff;
@@ -447,7 +452,7 @@ function startNextCycle(c) {
     warm: { ...warm(c) },
     days: c.days.map(d => ({ id: uid(), name: d.name, weekday: d.weekday, exercises: d.exercises.map(ex => {
       const r = plan[logKey(WEEKS - 1, d.id, ex.id)].eff;   // la nueva semana 1 = tu semana 4
-      return { id: uid(), name: ex.name, pattern: ex.pattern, custom: ex.custom, sets: r.sets, reps: r.reps, weight: r.weight, increment: ex.increment, note: ex.note || "" };
+      return { id: uid(), name: ex.name, pattern: ex.pattern, custom: ex.custom, sets: r.sets, reps: r.reps, weight: r.weight, increment: ex.increment, note: ex.note || "", bodyw: !!ex.bodyw };
     }) })) };
   c.repeatAnswered = true;
   state.cycles.push(nc); state.activeCycleId = nc.id; ui.week = 1; ui.open = null;
@@ -508,19 +513,21 @@ function viewCal(c) {
       const k = logKey(w, day.id, ex.id), r = plan[k], isDone = r.log && r.log.done, open = ui.open === k;
       dayVol += vol(r.eff); if (isDone) done++;
       const changed = r.log && (r.log.sets != r.planned.sets || r.log.reps != r.planned.reps || r.log.weight != r.planned.weight);
-      const up = r.prev && r.planned.weight > r.prev.weight ? `<span class="delta">▲ +${fmt(fix(r.planned.weight - r.prev.weight))} kg</span>` : '';
+      const up = r.prev && r.planned.weight > r.prev.weight ? `<span class="delta">▲ +${fmt(fix(r.planned.weight - r.prev.weight))} kg</span>`
+        : r.prev && ex.bodyw && r.planned.reps > r.prev.reps ? `<span class="delta">▲ +${fmt(r.planned.reps - r.prev.reps)} ${r.planned.reps - r.prev.reps === 1 ? 'rep' : 'repes'}</span>` : '';
+      const load = ex.bodyw ? 'peso corporal' + (r.eff.weight ? ' + ' + kg(r.eff.weight) : '') : (r.eff.weight ? kg(r.eff.weight) : 'peso corporal');
       rows += `<div class="sess-ex">
         <button class="check ${isDone ? 'on' : ''}" data-a="done" data-k="${k}" aria-label="Marcar hecho">${isDone ? '✓' : ''}</button>
         <div class="body" data-a="open" data-k="${k}">
           <div class="row between"><span class="name">${esc(ex.name || 'Ejercicio')}</span><span class="vm small">${kg(vol(r.eff))}</span></div>
-          <div class="big">${fmt(r.eff.sets)} × ${fmt(r.eff.reps)} · <b>${r.eff.weight ? kg(r.eff.weight) : 'peso corporal'}</b> ${!changed ? up : ''}</div>
+          <div class="big">${fmt(r.eff.sets)} × ${fmt(r.eff.reps)} · <b>${load}</b> ${!changed ? up : ''}</div>
           ${ex.note ? `<div class="small note">📝 ${esc(ex.note)}</div>` : ''}
           <div class="small muted">${changed ? `Sugerido: ${fmt(r.planned.sets)} × ${fmt(r.planned.reps)} · ${kg(r.planned.weight)} — <b>editado</b>` : ''}</div>
           ${open ? `<div class="edit">
             <div class="grid3">
               <label>Series<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="log" data-p="sets" data-k="${k}" value="${r.eff.sets}"></label>
               <label>Repes<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="log" data-p="reps" data-k="${k}" value="${r.eff.reps}"></label>
-              <label>Peso kg<input type="text" inputmode="decimal" autocomplete="off" data-f="log" data-p="weight" data-k="${k}" value="${r.eff.weight}"></label>
+              <label>${ex.bodyw ? 'Lastre kg' : 'Peso kg'}<input type="text" inputmode="decimal" autocomplete="off" data-f="log" data-p="weight" data-k="${k}" value="${r.eff.weight}"></label>
             </div>
             <label style="margin-top:6px">Observación (opcional, vale para todas las semanas)<input data-f="exNote" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.note || '')}" placeholder="Ej: AHAP, mantener 2 seg arriba"></label>
             <div class="row between" style="margin-top:8px">
@@ -564,19 +571,21 @@ function viewRut(c) {
   for (const day of c.days) {
     let dayVol = 0;
     const exRow = ex => {
-      const v = vol(ex); dayVol += v;
+      const bwkg = ex.bodyw ? num(state.settings.bodyweight) : 0, v = vol({ ...ex, bwkg }); dayVol += v;
       return `<div class="ex">
         <div class="row" style="align-items:flex-start"><div style="flex:1;min-width:0">${exSelect(day, ex)}</div>
         <button class="ghost danger" data-a="delEx" data-d="${day.id}" data-e="${ex.id}" aria-label="Eliminar">✕</button></div>
         <div class="grid4" style="margin-top:6px">
           <label>Series<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="ex" data-p="sets" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.sets)}"></label>
           <label>Repes<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="ex" data-p="reps" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.reps)}"></label>
-          <label>Peso kg<input type="text" inputmode="decimal" autocomplete="off" data-f="ex" data-p="weight" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.weight)}"></label>
-          <label>Salto kg<select data-f="ex" data-p="increment" data-d="${day.id}" data-e="${ex.id}">
-            ${[1, 1.25, 2, 2.5, 5].map(o => `<option value="${o}" ${num(ex.increment || state.settings.defaultIncrement) === o ? 'selected' : ''}>${fmt(o)}</option>`).join('')}</select></label>
+          <label>${ex.bodyw ? 'Lastre kg' : 'Peso kg'}<input type="text" inputmode="decimal" autocomplete="off" data-f="ex" data-p="weight" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.weight)}" ${ex.bodyw ? 'placeholder="0"' : ''}></label>
+          ${ex.bodyw ? `<label>Tu peso kg<input type="text" inputmode="decimal" autocomplete="off" data-f="set" data-p="bodyweight" value="${esc(state.settings.bodyweight ?? '')}"></label>` : `<label>Salto kg<select data-f="ex" data-p="increment" data-d="${day.id}" data-e="${ex.id}">
+            ${[1, 1.25, 2, 2.5, 5].map(o => `<option value="${o}" ${num(ex.increment || state.settings.defaultIncrement) === o ? 'selected' : ''}>${fmt(o)}</option>`).join('')}</select></label>`}
         </div>
+        <label class="chk" style="margin-top:6px"><input type="checkbox" data-f="exBw" data-d="${day.id}" data-e="${ex.id}" ${ex.bodyw ? 'checked' : ''}> <span>Con mi peso corporal <span class="muted small">(suben las repes, no el peso)</span></span></label>
+        ${ex.bodyw && !num(state.settings.bodyweight) ? `<p class="hint" style="color:var(--deload)">Cargá tu peso corporal para calcular el volumen.</p>` : ''}
         <label style="margin-top:6px">Observación (opcional)<input data-f="exNote" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.note || '')}" placeholder="Ej: AHAP, mantener 2 seg arriba"></label>
-        <div class="row between small" style="margin-top:6px"><span class="muted">${fmt(ex.sets)} × ${fmt(ex.reps)} × ${fmt(ex.weight)}</span><span class="vm">VM ${kg(v)}</span></div>
+        <div class="row between small" style="margin-top:6px"><span class="muted">${fmt(ex.sets)} × ${fmt(ex.reps)} × ${ex.bodyw ? 'PC' + (num(ex.weight) ? ' + ' + fmt(ex.weight) : '') : fmt(ex.weight)}</span><span class="vm">VM ${kg(v)}</span></div>
       </div>`;
     };
     const cov = coverage(day), okCount = cov.filter(x => x.ok).length;
@@ -632,14 +641,23 @@ function viewPro(c) {
     <svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Volumen por semana">${bars}</svg>
     <div class="legend"><span><i style="background:var(--accent)"></i>Hecho</span><span><i style="border:1.5px dashed var(--accent);background:transparent"></i>Pendiente</span><span><i style="background:var(--deload)"></i>Descarga</span></div>
     <p class="hint">La barra se va rellenando a medida que marcás ejercicios como hechos.</p></div>`;
-  h += `<div class="card"><h2>Peso por ejercicio (kg)</h2><div class="tablewrap"><table><tr><th>Ejercicio</th>${[...Array(WEEKS)].map((_, i) => `<th>S${i+1}</th>`).join('')}</tr>`;
+  /* Semana actual = la primera que no completaste. Las anteriores se ven normales, las siguientes pálidas. */
+  let cur = tots.findIndex(t => t.total && t.done < t.total) + 1; if (!cur) cur = WEEKS + 1;
+  const head = `<tr><th>Ejercicio</th>${[...Array(WEEKS)].map((_, i) => `<th class="${i + 1 === cur ? 'wk-cur' : i + 1 > cur ? 'wk-fut' : ''}">S${i+1}</th>`).join('')}</tr>`;
+  const cell = (i, r, txt) => {
+    const w = i + 1, done = r.log && r.log.done;
+    return `<td class="${w === cur ? 'wk-cur' : ''} ${w > cur && !done ? 'wk-fut' : ''}">${done ? '<b>' + txt + '</b>' : txt}</td>`;
+  };
+  const anyBw = c.days.some(d => d.exercises.some(e => e.bodyw));
+  h += `<div class="card"><h2>Peso por ejercicio (kg)</h2><div class="tablewrap"><table class="prog">${head}`;
   for (const day of c.days) for (const ex of day.exercises) {
-    h += `<tr><td>${esc(ex.name || 'Ejercicio')}</td>${[...Array(WEEKS)].map((_, i) => { const r = plan[logKey(i+1, day.id, ex.id)]; return `<td>${r.log && r.log.done ? '<b>' + fmt(r.eff.weight) + '</b>' : fmt(r.eff.weight)}</td>`; }).join('')}</tr>`;
+    h += `<tr><td>${esc(ex.name || 'Ejercicio')}</td>${[...Array(WEEKS)].map((_, i) => { const r = plan[logKey(i+1, day.id, ex.id)];
+      return cell(i, r, ex.bodyw ? fmt(r.eff.reps) + 'r' + (r.eff.weight ? '+' + fmt(r.eff.weight) : '') : fmt(r.eff.weight)); }).join('')}</tr>`;
   }
-  h += `</table></div><p class="hint">En negrita: semanas ya hechas.</p></div>`;
-  h += `<div class="card"><h2>Volumen por ejercicio (kg)</h2><div class="tablewrap"><table><tr><th>Ejercicio</th>${[...Array(WEEKS)].map((_, i) => `<th>S${i+1}</th>`).join('')}</tr>`;
+  h += `</table></div><p class="hint">En negrita lo que ya hiciste. En pálido lo que la app sugiere para las semanas que vienen.${anyBw ? ' En ejercicios con tu peso corporal se muestran las repes (r) y el lastre si tiene.' : ''}</p></div>`;
+  h += `<div class="card"><h2>Volumen por ejercicio (kg)</h2><div class="tablewrap"><table class="prog">${head}`;
   for (const day of c.days) for (const ex of day.exercises) {
-    h += `<tr><td>${esc(ex.name || 'Ejercicio')}</td>${[...Array(WEEKS)].map((_, i) => `<td>${fmt(Math.round(vol(plan[logKey(i+1, day.id, ex.id)].eff)))}</td>`).join('')}</tr>`;
+    h += `<tr><td>${esc(ex.name || 'Ejercicio')}</td>${[...Array(WEEKS)].map((_, i) => { const r = plan[logKey(i+1, day.id, ex.id)]; return cell(i, r, fmt(Math.round(vol(r.eff)))); }).join('')}</tr>`;
   }
   h += `</table></div></div>`;
   return h;
@@ -648,6 +666,7 @@ function viewPro(c) {
 function viewAju(c) {
   const st = state.settings;
   return profilesCard() + `<div class="card"><h2>Progresión</h2>
+    <label>Tu peso corporal (kg)<input type="text" inputmode="decimal" autocomplete="off" data-f="set" data-p="bodyweight" value="${esc(st.bodyweight ?? '')}" placeholder="Para dominadas, fondos, etc."></label>
     <label>Subida de volumen por semana (%)<input type="text" inputmode="decimal" autocomplete="off" data-f="set" data-p="progression" value="${st.progression}"></label>
     <label>Volumen de la semana 5 (% de la semana 1)<input type="text" inputmode="decimal" autocomplete="off" data-f="set" data-p="deload" value="${st.deload}"></label>
     <label>Cómo bajar el volumen en la semana 5<select data-f="set" data-p="deloadMode">
@@ -1368,7 +1387,16 @@ $app.addEventListener('change', e => {
   else if (f === 'weekday') c.days.find(d => d.id === el.dataset.d).weekday = v === '' ? '' : Number(v);
   else if (f === 'exName') findEx(c, el.dataset.d, el.dataset.e).ex.name = v.trim();
   else if (f === 'exPick') { const { ex } = findEx(c, el.dataset.d, el.dataset.e);
-    if (v === '__other') { ex.custom = true; if (patternOf(ex.name)) ex.name = ''; } else { ex.custom = false; ex.name = v; ex.pattern = patternOf(v) || ex.pattern; } }
+    if (v === '__other') { ex.custom = true; if (patternOf(ex.name)) ex.name = ''; } else { ex.custom = false; ex.name = v; ex.pattern = patternOf(v) || ex.pattern; if (BW_RE.test(v) && !num(ex.weight)) ex.bodyw = true; } }
+  else if (f === 'exBw') {
+    const { ex } = findEx(c, el.dataset.d, el.dataset.e); ex.bodyw = el.checked;
+    // Si habías puesto tu peso como carga, pasa a ser tu peso corporal y el lastre queda en 0.
+    if (ex.bodyw && num(ex.weight) > 0) {
+      const w0 = num(ex.weight); if (!num(state.settings.bodyweight)) state.settings.bodyweight = w0;
+      const bw = num(state.settings.bodyweight); ex.weight = Math.max(0, fix(w0 - bw));
+      for (const k in c.logs) if (k.endsWith('|' + el.dataset.d + '|' + ex.id) && c.logs[k]) c.logs[k].weight = Math.max(0, fix(num(c.logs[k].weight) - bw));
+    }
+  }
   else if (f === 'exNote') findEx(c, el.dataset.d, el.dataset.e).ex.note = v.trim();
   else if (f === 'exPattern') findEx(c, el.dataset.d, el.dataset.e).ex.pattern = v;
   else if (f === 'warm') warm(c)[el.dataset.p] = num(v);
