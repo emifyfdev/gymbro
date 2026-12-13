@@ -285,6 +285,8 @@ const logKey = (w, dayId, exId) => `${w}|${dayId}|${exId}`;
    S1 = lo que cargaste. S2–S4 = volumen efectivo de la semana anterior × (1 + progresión).
    "Efectivo" = lo que registraste si lo registraste, si no lo sugerido.
    S5 = descarga: % del volumen efectivo de S1. */
+const LOG_F = ['sets', 'reps', 'weight'];
+const logChanged = r => !!r.log && LOG_F.some(f => r.log[f] != null && num(r.log[f]) !== num(r.planned[f]));
 function buildPlan(c) {
   const st = state.settings, p = num(st.progression) / 100, dl = num(st.deload) / 100;
   const out = {};
@@ -315,7 +317,12 @@ function buildPlan(c) {
         else planned.reps = Math.max(1, Math.round(first.reps * dl));
       }
       const log = c.logs[logKey(w, day.id, ex.id)];
-      const eff = log ? { sets: num(log.sets), reps: num(log.reps), weight: num(log.weight), bwkg } : planned;
+      if (log && !log.v2) {   // formato viejo: guardaba todo junto; queda solo lo que de verdad cambiaste
+        for (const f of LOG_F) if (!log.edited || num(log[f]) === num(planned[f])) delete log[f];
+        delete log.edited; log.v2 = 1;
+      }
+      const eff = { ...planned, bwkg };
+      if (log) for (const f of LOG_F) if (log[f] != null && log[f] !== '') eff[f] = num(log[f]);
       out[logKey(w, day.id, ex.id)] = { planned, target, log, eff, prev: w > 1 ? prev : null };
       if (w === 1) first = eff;
       prev = eff;
@@ -512,7 +519,7 @@ function viewCal(c) {
       if (pid !== lastPat) { lastPat = pid; rows += `<div class="grp" style="--c:${PCOLOR[pid] || 'var(--muted)'}"><span class="badge">${pid || '·'}</span>${esc(pt ? pt.name : 'Otros')}</div>`; }
       const k = logKey(w, day.id, ex.id), r = plan[k], isDone = r.log && r.log.done, open = ui.open === k;
       dayVol += vol(r.eff); if (isDone) done++;
-      const changed = r.log && (r.log.sets != r.planned.sets || r.log.reps != r.planned.reps || r.log.weight != r.planned.weight);
+      const changed = logChanged(r);
       const up = r.prev && r.planned.weight > r.prev.weight ? `<span class="delta">▲ +${fmt(fix(r.planned.weight - r.prev.weight))} kg</span>`
         : r.prev && ex.bodyw && r.planned.reps > r.prev.reps ? `<span class="delta">▲ +${fmt(r.planned.reps - r.prev.reps)} ${r.planned.reps - r.prev.reps === 1 ? 'rep' : 'repes'}</span>` : '';
       const load = ex.bodyw ? 'peso corporal' + (r.eff.weight ? ' + ' + kg(r.eff.weight) : '') : (r.eff.weight ? kg(r.eff.weight) : 'peso corporal');
@@ -1320,14 +1327,14 @@ $app.addEventListener('click', async e => {
   if (a === 'open') { if (e.target.closest('input,select') || (el.classList.contains('body') && e.target.closest('.edit'))) return; ui.open = ui.open === el.dataset.k || !el.dataset.k ? null : el.dataset.k; render(); return; }
   if (a === 'done') {
     const k = el.dataset.k, plan = buildPlan(c), r = plan[k];
-    if (r.log && r.log.done) r.log.done = false; else c.logs[k] = { ...r.eff, ...(r.log || {}), done: true };
-    if (c.logs[k] && !c.logs[k].done && !r.log.edited) delete c.logs[k];
+    c.logs[k] = { ...(c.logs[k] || {}), done: !(r.log && r.log.done), v2: 1 };
+    if (!c.logs[k].done && !logChanged({ ...r, log: c.logs[k] })) delete c.logs[k];
     commit(); return;
   }
   if (a === 'tick') { const k = el.dataset.k; if (c.logs[k] && c.logs[k].done) delete c.logs[k]; else c.logs[k] = { done: true }; commit(); return; }
   if (a === 'repeatYes') { startNextCycle(c); commit(); window.scrollTo(0, 0); toast('Nuevo ciclo armado: semana 1 = tu semana 4'); return; }
   if (a === 'repeatNo') { c.repeatAnswered = true; commit(); return; }
-  if (a === 'reset') { delete c.logs[el.dataset.k]; commit(); return; }
+  if (a === 'reset') { const l = c.logs[el.dataset.k]; if (l && l.done) c.logs[el.dataset.k] = { done: true, v2: 1 }; else delete c.logs[el.dataset.k]; commit(); return; }
   if (a === 'addEx') {
     const day = c.days.find(d => d.id === el.dataset.d);
     day.exercises.push({ id: uid(), name: '', pattern: el.dataset.p || '', sets: 3, reps: 10, weight: '', increment: state.settings.defaultIncrement });
@@ -1394,7 +1401,7 @@ $app.addEventListener('change', e => {
     if (ex.bodyw && num(ex.weight) > 0) {
       const w0 = num(ex.weight); if (!num(state.settings.bodyweight)) state.settings.bodyweight = w0;
       const bw = num(state.settings.bodyweight); ex.weight = Math.max(0, fix(w0 - bw));
-      for (const k in c.logs) if (k.endsWith('|' + el.dataset.d + '|' + ex.id) && c.logs[k]) c.logs[k].weight = Math.max(0, fix(num(c.logs[k].weight) - bw));
+      for (const k in c.logs) if (k.endsWith('|' + el.dataset.d + '|' + ex.id) && c.logs[k] && c.logs[k].weight != null) c.logs[k].weight = Math.max(0, fix(num(c.logs[k].weight) - bw));
     }
   }
   else if (f === 'exNote') findEx(c, el.dataset.d, el.dataset.e).ex.note = v.trim();
@@ -1402,8 +1409,9 @@ $app.addEventListener('change', e => {
   else if (f === 'warm') warm(c)[el.dataset.p] = num(v);
   else if (f === 'ex') { const { ex } = findEx(c, el.dataset.d, el.dataset.e); ex[el.dataset.p] = el.dataset.p === 'increment' ? num(v) : (v === '' ? '' : num(v)); }
   else if (f === 'log') {
-    const k = el.dataset.k, r = buildPlan(c)[k];
-    c.logs[k] = { ...r.eff, ...(r.log || {}), [el.dataset.p]: num(v), edited: true };
+    const k = el.dataset.k, r = buildPlan(c)[k], f = el.dataset.p, l = c.logs[k] = { ...(c.logs[k] || {}), v2: 1 };
+    if (v === '' || num(v) === num(r.planned[f])) delete l[f]; else l[f] = num(v);   // igual al sugerido = sin cambio
+    if (!l.done && !logChanged({ ...r, log: l })) delete c.logs[k];
   }
   else if (f === 'set') { state.settings[el.dataset.p] = el.dataset.p === 'deloadMode' ? v : num(v); }
   else if (f === 'activeCycle') { state.activeCycleId = v; ui.week = null; }
