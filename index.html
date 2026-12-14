@@ -103,6 +103,8 @@ th{color:var(--muted);font-weight:500}
 .prog td.wk-cur{background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .prog .wk-fut{opacity:.38}
 .warn{color:var(--deload);font-weight:500}
+.vid{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);font-size:11px;text-decoration:none;vertical-align:2px;margin-left:4px}
+.vidrow{margin-top:8px}.vidlink{display:inline-block;color:var(--accent);font-weight:600;text-decoration:none;margin-bottom:6px}
 .legend{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-top:6px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .hint{font-size:13px;color:var(--muted);margin:4px 0 0}
@@ -169,6 +171,13 @@ const PATTERNS = [
 const PCOLOR = { A: '#3b82f6', B: '#8b5cf6', C: '#f59e0b', D: '#e11d48', E: '#10b981', F: '#64748b' };
 const patternOf = name => (PATTERNS.find(p => p.ex.includes(name)) || {}).id || '';
 const uid = () => Math.random().toString(36).slice(2, 10);
+/* Videos de ejemplo: link propio por ejercicio (vale para todo el perfil) o búsqueda en YouTube. */
+const videoLinks = () => state.videos || (state.videos = {});
+const videoOf = name => videoLinks()[exKey(name)] || '';
+const videoUrl = name => videoOf(name) || 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name + ' ejercicio técnica');
+const vidBtn = name => name ? `<a class="vid" href="${esc(videoUrl(name))}" target="_blank" rel="noopener" aria-label="Ver ejemplo de ${esc(name)}">▶</a>` : '';
+const vidField = name => name ? `<div class="vidrow"><a class="vidlink" href="${esc(videoUrl(name))}" target="_blank" rel="noopener">▶ Ver ejemplo${videoOf(name) ? '' : ' en YouTube'}</a>
+  <label>Link del video (opcional)<input type="url" inputmode="url" autocomplete="off" data-f="vid" data-n="${esc(name)}" value="${esc(videoOf(name))}" placeholder="Pegá un link de YouTube o del PF"></label></div>` : '';
 const abc = (a, b) => String(a).localeCompare(String(b), 'es', { sensitivity: 'base' });
 
 /* ============ Base de datos local (IndexedDB) ============ */
@@ -530,7 +539,7 @@ function viewCal(c) {
     const wm = warm(c);
     const chk = (key, label, sub) => { const on = c.logs[key] && c.logs[key].done;
       return `<div class="sess-ex"><button class="check ${on ? 'on' : ''}" data-a="tick" data-k="${key}" aria-label="Marcar hecho">${on ? '✓' : ''}</button>
-        <div class="body"><span class="name" style="font-weight:500">${esc(label)}</span> <span class="small muted">${sub}</span></div></div>`; };
+        <div class="body"><span class="name" style="font-weight:500">${esc(label)} ${vidBtn(label)}</span> <span class="small muted">${sub}</span></div></div>`; };
     let rows = `<div class="small muted" style="margin:4px 0 2px">1 · Movilidad — ${wm.mobSets} × ${wm.mobReps} repes</div>`
       + MOBILITY.map((n, i) => chk(`${w}|${day.id}|m${i}`, n, '')).join('')
       + `<div class="small muted" style="margin:10px 0 2px">2 · Zona media — ${wm.coreSets} × ${wm.coreSecs}"</div>`
@@ -551,7 +560,7 @@ function viewCal(c) {
       rows += `<div class="sess-ex">
         <button class="check ${isDone ? 'on' : ''}" data-a="done" data-k="${k}" aria-label="Marcar hecho">${isDone ? '✓' : ''}</button>
         <div class="body" data-a="open" data-k="${k}">
-          <div class="row between"><span class="name">${esc(ex.name || 'Ejercicio')}</span><span class="vm small">${vol(r.eff) ? kg(vol(r.eff)) : ''}</span></div>
+          <div class="row between"><span class="name">${esc(ex.name || 'Ejercicio')} ${vidBtn(ex.name)}</span><span class="vm small">${vol(r.eff) ? kg(vol(r.eff)) : ''}</span></div>
           <div class="big">${fmt(r.eff.sets)} × ${fmt(r.eff.reps)} · <b>${load}</b> ${!changed ? up : ''}</div>
           ${ex.note ? `<div class="small note">📝 ${esc(ex.note)}</div>` : ''}
           <div class="small muted">${changed ? `Sugerido: ${fmt(r.planned.sets)} × ${fmt(r.planned.reps)} · ${kg(r.planned.weight)} — <b>editado</b>` : ''}</div>
@@ -561,6 +570,7 @@ function viewCal(c) {
               <label>Repes<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="log" data-p="reps" data-k="${k}" value="${r.eff.reps}"></label>
               <label>${ex.bodyw ? 'Lastre kg' : 'Peso kg'}<input type="text" inputmode="decimal" autocomplete="off" data-f="log" data-p="weight" data-k="${k}" value="${r.eff.weight || ''}" placeholder="${ex.bodyw ? '0' : ''}"></label>
             </div>
+            ${vidField(ex.name)}
             <label style="margin-top:6px">Observación (opcional, vale para todas las semanas)<input data-f="exNote" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.note || '')}" placeholder="Ej: AHAP, mantener 2 seg arriba"></label>
             <div class="row between" style="margin-top:8px">
               ${w === 1 ? '<span></span>' : `<button class="ghost" data-a="reset" data-k="${k}">Volver al sugerido</button>`}
@@ -618,6 +628,7 @@ function viewRut(c) {
         </div>
         <label class="chk" style="margin-top:6px"><input type="checkbox" data-f="exBw" data-d="${day.id}" data-e="${ex.id}" ${ex.bodyw ? 'checked' : ''}> <span>Con mi peso corporal <span class="muted small">(suben las repes, no el peso)</span></span></label>
         ${ex.bodyw && !num(state.settings.bodyweight) ? `<p class="hint" style="color:var(--deload)">Cargá tu peso corporal para calcular el volumen.</p>` : ''}
+        ${vidField(ex.name)}
         <label style="margin-top:6px">Observación (opcional)<input data-f="exNote" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.note || '')}" placeholder="Ej: AHAP, mantener 2 seg arriba"></label>
         <div class="row between small" style="margin-top:6px"><span>${start ? `Arranque S1: <b>${start}</b> ${s1done ? '<span class="pill ok">✓ registrado</span>' : '<span class="muted">(provisorio)</span>'}` : '<span class="warn">Peso: cargalo en la semana 1 del calendario</span>'}</span><span class="vm">${v ? 'VM ' + kg(v) : ''}</span></div>
       </div>`;
@@ -1116,7 +1127,7 @@ function viewWeekCal() {
         body += `<div class="sess-ex">
           <button class="check ${it.done ? 'on' : ''}" data-a="wDone" data-k="${it.id}" aria-label="Marcar hecho">${it.done ? '✓' : ''}</button>
           <div class="body" data-a="wOpen" data-k="${it.id}">
-            <div class="row between"><span class="name">${esc(it.name)}</span><span class="vm small">${v ? kg(v) : ''}</span></div>
+            <div class="row between"><span class="name">${esc(it.name)} ${vidBtn(it.name)}</span><span class="vm small">${v ? kg(v) : ''}</span></div>
             <div class="big">${fmt(it.sets)} × ${esc(it.reps || '—')} · ${num(it.weight) ? `<b>${kg(it.weight)}</b>` : '<span class="muted small">sin peso</span>'}</div>
             ${it.note ? `<div class="small note">📝 ${esc(it.note)}</div>` : ''}
             <div class="small muted">${last ? `Última: ${kg(last.w)} (${esc(last.week.name)})` : ''}${max ? `${last ? ' · ' : ''}Máx: ${kg(max)}` : ''}</div>
@@ -1129,6 +1140,7 @@ function viewWeekCal() {
                 <label>Repes<input data-f="wIt" data-p="reps" data-k="${it.id}" value="${esc(it.reps)}"></label>
                 <label>Peso kg<input type="text" inputmode="decimal" autocomplete="off" data-f="wIt" data-p="weight" data-k="${it.id}" value="${esc(it.weight)}" placeholder="${last ? fmt(last.w) : ''}"></label>
               </div>
+              ${vidField(it.name)}
               <label style="margin-top:6px">Observación (opcional)<input data-f="wIt" data-p="note" data-k="${it.id}" value="${esc(it.note || '')}" placeholder="Ej: AHAP, mantener 2 seg arriba"></label>
               <div class="row between" style="margin-top:8px">
                 <button class="ghost danger" data-a="wDel" data-k="${it.id}">Quitar</button>
@@ -1340,6 +1352,7 @@ document.getElementById('tabs').addEventListener('click', e => {
 });
 
 $app.addEventListener('click', async e => {
+  if (e.target.closest('a[href]')) return;
   const el = e.target.closest('[data-a]'); if (!el) return;
   const a = el.dataset.a, c = cycle();
   if (a === 'tab') { ui.tab = el.dataset.v; render(); window.scrollTo(0, 0); return; }
@@ -1419,6 +1432,12 @@ $app.addEventListener('click', async e => {
 $app.addEventListener('change', e => {
   const el = e.target, f = el.dataset.f; if (!f) return;
   const c = cycle(), v = el.value;
+  if (f === 'vid') {
+    const k = exKey(el.dataset.n), u = v.trim();
+    if (u && !/^https?:\/\//i.test(u)) { toast('El link tiene que empezar con http'); return; }
+    if (u) videoLinks()[k] = u; else delete videoLinks()[k];
+    commit(); toast(u ? 'Video guardado para este ejercicio' : 'Vuelve a buscar en YouTube'); return;
+  }
   if (changeProfileOrProg(f, el, v)) { commit(); return; }
   if (f === 'cycleName') c.name = v.trim() || c.name;
   else if (f === 'startDate') { if (v) { c.startDate = v; ui.week = null; } }
