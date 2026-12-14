@@ -336,23 +336,39 @@ function buildPlan(c) {
   }
   return out;
 }
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const today0 = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; };
+const fdate = d => d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+/* Fechas flexibles: cada semana arranca el día que marcaste su primer ejercicio como hecho.
+   Si todavía no marcaste nada, queda programada 7 días después del arranque de la anterior. */
+function firstDone(c, prefix) {
+  let best = null;
+  for (const k in c.logs) if (k.startsWith(prefix)) { const l = c.logs[k]; if (l && l.done && l.at && (!best || l.at < best)) best = l.at; }
+  return best;
+}
+function weekStarts(c) {
+  const out = [];
+  for (let w = 1; w <= WEEKS; w++) {
+    const real = firstDone(c, w + '|');
+    if (!real) { out[w] = w === 1 ? fromISO(c.startDate) : addDays(out[w - 1], 7); continue; }
+    // se alinea al mismo día de la semana en que arrancó el ciclo (ej. lunes), salvo que se pise con la semana anterior
+    const d = fromISO(real), anchor = fromISO(c.startDate).getDay(), snap = addDays(d, -((d.getDay() - anchor + 7) % 7));
+    out[w] = w > 1 && snap <= out[w - 1] ? d : snap;
+  }
+  return out;
+}
 function sessionDate(c, w, day) {
-  const start = fromISO(c.startDate);
-  const ws = new Date(start); ws.setDate(start.getDate() + 7 * (w - 1));
+  const real = firstDone(c, w + '|' + day.id + '|'); if (real) return fromISO(real);
   if (day.weekday === '' || day.weekday == null) return null;
-  const d = new Date(ws); const off = (Number(day.weekday) - ws.getDay() + 7) % 7; d.setDate(ws.getDate() + off);
-  return d;
+  const ws = weekStarts(c)[w], off = (Number(day.weekday) - ws.getDay() + 7) % 7;
+  return addDays(ws, off);
 }
-function weekRange(c, w) {
-  const s = fromISO(c.startDate); s.setDate(s.getDate() + 7 * (w - 1));
-  const e = new Date(s); e.setDate(s.getDate() + 6);
-  const f = d => d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
-  return `${f(s)} – ${f(e)}`;
-}
+function weekRange(c, w) { const s = weekStarts(c)[w]; return `${fdate(s)} – ${fdate(addDays(s, 6))}`; }
+/* La semana en la que estás: la primera que no completaste. */
 function currentWeek(c) {
-  const start = fromISO(c.startDate), today = new Date(); today.setHours(0,0,0,0);
-  const w = Math.floor((today - start) / 86400000 / 7) + 1;
-  return Math.min(WEEKS, Math.max(1, w));
+  const plan = buildPlan(c);
+  for (let w = 1; w <= WEEKS; w++) { const t = weekTotals(c, plan, w); if (!t.total || t.done < t.total) return w; }
+  return WEEKS;
 }
 function weekTotals(c, plan, w) {
   let eff = 0, target = 0, done = 0, total = 0, doneVol = 0;
@@ -439,11 +455,7 @@ function setupSwipe() {
   }, { passive: true });
 }
 function warm(c) { return c.warm || (c.warm = { mobSets: 3, mobReps: 10, coreSets: 3, coreSecs: 30 }); }
-function rawWeek(c) {
-  const start = fromISO(c.startDate), today = new Date(); today.setHours(0,0,0,0);
-  return Math.floor((today - start) / 86400000 / 7) + 1;
-}
-function cycleFinished(c, plan) { const t = weekTotals(c, plan, WEEKS); return rawWeek(c) > WEEKS || (t.total > 0 && t.done === t.total); }
+function cycleFinished(c, plan) { const t = weekTotals(c, plan, WEEKS); return t.total > 0 && t.done === t.total; }
 function coverage(day) {
   const have = new Set(day.exercises.map(e => e.pattern || patternOf(e.name)));
   return PATTERNS.filter(p => p.req).map(p => ({ id: p.id, name: p.name, ok: have.has(p.id) }));
@@ -460,7 +472,7 @@ function exSelect(day, ex) {
       ${pat ? '' : `<select style="margin-top:6px" data-f="exPattern" data-d="${day.id}" data-e="${ex.id}"><option value="">Patrón…</option>${PATTERNS.map(p => `<option value="${p.id}" ${ex.pattern === p.id ? 'selected' : ''}>${p.id} · ${esc(p.name)}</option>`).join('')}</select>`}` : '');
 }
 function startNextCycle(c) {
-  const plan = buildPlan(c), start = fromISO(c.startDate); start.setDate(start.getDate() + 7 * WEEKS);
+  const plan = buildPlan(c); let start = addDays(weekStarts(c)[WEEKS], 7); if (start < today0()) start = today0();
   const nc = { id: uid(), name: 'Ciclo ' + (state.cycles.length + 1), startDate: toISO(start), createdAt: Date.now(), logs: {},
     warm: { ...warm(c) },
     days: c.days.map(d => ({ id: uid(), name: d.name, weekday: d.weekday, exercises: d.exercises.map(ex => {
@@ -495,6 +507,13 @@ function viewCal(c) {
   h += `<div class="card"><div class="row between"><div><div class="muted small">Semana ${w} · ${weekRange(c, w)}</div>
       <div class="big"><b>${kg(t.eff)}</b> <span class="muted small">volumen de la semana</span></div></div>
       ${w === WEEKS ? `<span class="pill deload">${state.settings.deload}% de S1</span>` : w > 1 ? `<span class="pill">+${state.settings.progression}% VM</span>` : `<span class="pill">Base</span>`}</div>
+      ${(() => {
+        const ws = weekStarts(c)[w], started = !!firstDone(c, w + '|');
+        if (t.total && t.done === t.total && w < WEEKS) return `<button class="primary block" style="margin:8px 0 4px" data-a="week" data-v="${w + 1}">Semana completa ✓ · Ir a la S${w + 1} →</button>`;
+        if (!started && addDays(ws, 6) < today0()) { const late = Math.floor((today0() - ws) / 864e5 / 7);
+          return `<p class="hint" style="margin:6px 0 0;color:var(--deload)">⏰ Atrasada: estaba programada para el ${fdate(ws)}${late ? ` (${late} ${late === 1 ? 'semana' : 'semanas'})` : ''}. Cuando marques el primer ejercicio, las fechas se acomodan solas.</p>`; }
+        return '';
+      })()}
       ${w === WEEKS ? `<p class="hint">Semana de descarga: ${state.settings.deloadMode === 'sets' ? 'mismo peso que S1 con la mitad de series' : 'mismas series y repes que S1 con la mitad del peso'}.</p>`
         : prevT && prevT.eff ? `<p class="hint">Semana anterior: ${kg(prevT.eff)} · objetivo esta semana: ${kg(Math.round(t.target))}</p>` : ''}
     </div>`;
@@ -569,6 +588,7 @@ function viewRut(c) {
   let total = 0;
   let h = `<div class="card"><label>Nombre del ciclo<input data-f="cycleName" value="${esc(c.name)}"></label>
     <label>Inicio de la semana 1<input type="date" data-f="startDate" value="${esc(c.startDate)}"></label>
+    <p class="hint" style="margin-top:-4px">Es la fecha programada. Las fechas reales se acomodan solas: cada semana arranca el día que marcás su primer ejercicio, y las siguientes se corren.</p>
     <p class="hint">Acá armás tu rutina: días, ejercicios, series y repes. Los pesos los cargás en la <b>semana 1 del calendario</b> (podés cambiarlos en el gimnasio) y se ven acá como tu arranque. Las semanas 2 a 4 suben un ${state.settings.progression}% el volumen y la 5 es descarga al ${state.settings.deload}%.</p></div>`;
   const wm = warm(c);
   h += `<div class="card"><h2>En todas las sesiones</h2>
@@ -1336,10 +1356,13 @@ $app.addEventListener('click', async e => {
   if (a === 'done') {
     const k = el.dataset.k, plan = buildPlan(c), r = plan[k];
     c.logs[k] = { ...(c.logs[k] || {}), done: !(r.log && r.log.done), v2: 1 };
+    if (c.logs[k].done) c.logs[k].at = toISO(new Date()); else delete c.logs[k].at;
+    const wk = +k.split('|')[0], tt = weekTotals(c, buildPlan(c), wk);
+    if (c.logs[k].done && tt.total && tt.done === tt.total) toast(wk < WEEKS ? `¡Semana ${wk} completa! Sigue la S${wk + 1}` : '¡Terminaste el ciclo!');
     if (!c.logs[k].done && !logChanged({ ...r, log: c.logs[k] })) delete c.logs[k];
     commit(); return;
   }
-  if (a === 'tick') { const k = el.dataset.k; if (c.logs[k] && c.logs[k].done) delete c.logs[k]; else c.logs[k] = { done: true }; commit(); return; }
+  if (a === 'tick') { const k = el.dataset.k; if (c.logs[k] && c.logs[k].done) delete c.logs[k]; else c.logs[k] = { done: true, at: toISO(new Date()) }; commit(); return; }
   if (a === 'repeatYes') { startNextCycle(c); commit(); window.scrollTo(0, 0); toast('Nuevo ciclo armado: semana 1 = tu semana 4'); return; }
   if (a === 'repeatNo') { c.repeatAnswered = true; commit(); return; }
   if (a === 'goS1') { ui.tab = 'cal'; ui.week = 1; ui.open = null; render(); window.scrollTo(0, 0); return; }
