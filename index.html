@@ -297,40 +297,48 @@ const logKey = (w, dayId, exId) => `${w}|${dayId}|${exId}`;
    S5 = descarga: % del volumen efectivo de S1. */
 const LOG_F = ['sets', 'reps', 'weight'];
 const logChanged = r => !!r.log && LOG_F.some(f => r.log[f] != null && num(r.log[f]) !== num(r.planned[f]));
+/* Qué semanas tiene cada ejercicio: los agregados a mitad de ciclo arrancan en la semana en que se agregaron,
+   y los quitados desaparecen de ahí en adelante (lo ya hecho queda). */
+const exStart = ex => ex.fromWeek || 1;
+const activeIn = (ex, w) => exStart(ex) <= w && !(ex.removedFrom && w >= ex.removedFrom);
+const liveEx = day => day.exercises.filter(ex => !ex.removedFrom);
+const cycleStarted = c => Object.values(c.logs).some(l => l && l.done);
 function buildPlan(c) {
   const st = state.settings, p = num(st.progression) / 100, dl = num(st.deload) / 100;
   const out = {};
   for (const day of c.days) for (const ex of day.exercises) {
-    const inc = num(ex.increment) || num(st.defaultIncrement) || 2.5, bwkg = ex.bodyw ? num(st.bodyweight) : 0;
+    const inc = num(ex.increment) || num(st.defaultIncrement) || 2.5, bwkg = ex.bodyw ? num(st.bodyweight) : 0, sw = exStart(ex);
+    const S = num(ex.sets), R = num(ex.reps);   // series y repes de la rutina: valen para las semanas que vienen
     let prev = null, first = null;
-    for (let w = 1; w <= WEEKS; w++) {
+    for (let w = sw; w <= WEEKS; w++) {
+      if (!activeIn(ex, w)) break;
       let planned, target;
-      if (w === 1) {
-        planned = { sets: num(ex.sets), reps: num(ex.reps), weight: num(ex.weight), bwkg };
+      if (w === sw) {
+        planned = { sets: S, reps: R, weight: num(ex.weight), bwkg };
         target = vol(planned);
       } else if (w < WEEKS) {
-        planned = { ...prev };
+        planned = { sets: S, reps: R, weight: prev.weight, bwkg };
         target = vol(prev) * (1 + p);
-        if (!ex.bodyw && prev.weight > 0 && prev.sets * prev.reps > 0) {
-          let wt = roundTo(target / (prev.sets * prev.reps), inc);
-          if (wt <= prev.weight) wt = fix(prev.weight + inc);   // siempre sube al menos un salto
-          planned.weight = wt;
+        if (!ex.bodyw && prev.weight > 0 && S * R > 0) {
+          let wt = roundTo(target / (S * R), inc);
+          if (S * R <= prev.sets * prev.reps && wt <= prev.weight) wt = fix(prev.weight + inc);   // siempre sube al menos un salto
+          planned.weight = Math.max(wt, prev.weight);                                            // nunca baja en semanas de carga
         } else if (ex.bodyw && prev.reps > 0) {                // peso corporal: suben repes
           let r = Math.round(prev.reps * (1 + p)); if (r <= prev.reps) r = prev.reps + 1;
           planned.reps = r; target = 0;
         }
       } else {
-        planned = { ...first };
+        planned = { sets: S, reps: R, weight: first.weight, bwkg };
         target = vol(first) * dl;
-        if (st.deloadMode === 'sets') planned.sets = Math.max(1, Math.round(first.sets * dl));
-        else if (!ex.bodyw && first.weight > 0) planned.weight = roundTo(first.weight * dl, inc);
+        if (st.deloadMode === 'sets') planned.sets = Math.max(1, Math.round(S * dl));
+        else if (!ex.bodyw && first.weight > 0 && S * R > 0) planned.weight = roundTo(target / (S * R), inc);
         else if (ex.bodyw) planned.reps = Math.max(1, Math.round(first.reps * dl));
       }
       const log = c.logs[logKey(w, day.id, ex.id)];
-      if (log && w === 1) {   // la semana 1 ES la rutina base: lo que se cambió ahí pasa a la rutina
+      if (log && w === sw) {   // la primera semana ES la base: lo que se cambió ahí pasa a la rutina
         for (const f of LOG_F) if (log[f] != null && log[f] !== '' && (log.v2 || log.edited)) ex[f] = num(log[f]);
         for (const f of LOG_F) delete log[f]; delete log.edited; log.v2 = 1;
-        Object.assign(planned, { sets: num(ex.sets), reps: num(ex.reps), weight: num(ex.weight) }); target = vol(planned);
+        planned.weight = num(ex.weight); target = vol(planned);
       }
       if (log && !log.v2) {   // formato viejo: guardaba todo junto; queda solo lo que de verdad cambiaste
         for (const f of LOG_F) if (!log.edited || num(log[f]) === num(planned[f])) delete log[f];
@@ -338,8 +346,12 @@ function buildPlan(c) {
       }
       const eff = { ...planned, bwkg };
       if (log) for (const f of LOG_F) if (log[f] != null && log[f] !== '') eff[f] = num(log[f]);
-      out[logKey(w, day.id, ex.id)] = { planned, target, log, eff, prev: w > 1 ? prev : null, noWeight: !ex.bodyw && !num(ex.weight) };
-      if (w === 1) first = eff;
+      if (log && log.done) {   // lo que ya hiciste queda fijo: cambios posteriores de la rutina no lo tocan
+        if (!log.snap) log.snap = { sets: eff.sets, reps: eff.reps, weight: eff.weight, bwkg: eff.bwkg, name: ex.name };
+        else Object.assign(eff, { sets: num(log.snap.sets), reps: num(log.snap.reps), weight: num(log.snap.weight), bwkg: num(log.snap.bwkg ?? bwkg) });
+      }
+      out[logKey(w, day.id, ex.id)] = { planned, target, log, eff, prev: w > sw ? prev : null, noWeight: !ex.bodyw && !num(eff.weight), base: w === sw };
+      if (w === sw) first = eff;
       prev = eff;
     }
   }
@@ -382,7 +394,7 @@ function currentWeek(c) {
 function weekTotals(c, plan, w) {
   let eff = 0, target = 0, done = 0, total = 0, doneVol = 0;
   for (const day of c.days) for (const ex of day.exercises) {
-    const r = plan[logKey(w, day.id, ex.id)]; eff += vol(r.eff); target += r.target || vol(r.planned);
+    const r = plan[logKey(w, day.id, ex.id)]; if (!r) continue; eff += vol(r.eff); target += r.target || vol(r.planned);
     total++; if (r.log && r.log.done) { done++; doneVol += vol(r.eff); }
   }
   return { eff, target, done, total, doneVol };
@@ -466,7 +478,7 @@ function setupSwipe() {
 function warm(c) { return c.warm || (c.warm = { mobSets: 3, mobReps: 10, coreSets: 3, coreSecs: 30 }); }
 function cycleFinished(c, plan) { const t = weekTotals(c, plan, WEEKS); return t.total > 0 && t.done === t.total; }
 function coverage(day) {
-  const have = new Set(day.exercises.map(e => e.pattern || patternOf(e.name)));
+  const have = new Set(liveEx(day).map(e => e.pattern || patternOf(e.name)));
   return PATTERNS.filter(p => p.req).map(p => ({ id: p.id, name: p.name, ok: have.has(p.id) }));
 }
 function exSelect(day, ex) {
@@ -484,15 +496,16 @@ function startNextCycle(c) {
   const plan = buildPlan(c); let start = addDays(weekStarts(c)[WEEKS], 7); if (start < today0()) start = today0();
   const nc = { id: uid(), name: 'Ciclo ' + (state.cycles.length + 1), startDate: toISO(start), createdAt: Date.now(), logs: {},
     warm: { ...warm(c) },
-    days: c.days.map(d => ({ id: uid(), name: d.name, weekday: d.weekday, exercises: d.exercises.map(ex => {
-      const r = plan[logKey(WEEKS - 1, d.id, ex.id)].eff;   // la nueva semana 1 = tu semana 4
+    days: c.days.map(d => ({ id: uid(), name: d.name, weekday: d.weekday, exercises: liveEx(d).map(ex => {
+      // la nueva semana 1 = tu semana 4 (o la última que tenga ese ejercicio)
+      let r = null; for (let w = WEEKS - 1; w >= 1 && !r; w--) r = plan[logKey(w, d.id, ex.id)]; r = r ? r.eff : { sets: num(ex.sets), reps: num(ex.reps), weight: num(ex.weight) };
       return { id: uid(), name: ex.name, pattern: ex.pattern, custom: ex.custom, sets: r.sets, reps: r.reps, weight: r.weight, increment: ex.increment, note: ex.note || "", bodyw: !!ex.bodyw };
     }) })) };
   c.repeatAnswered = true;
   state.cycles.push(nc); state.activeCycleId = nc.id; ui.week = 1; ui.open = null;
 }
 
-function hasExercises(c) { return c.days.some(d => d.exercises.length); }
+function hasExercises(c) { return c.days.some(d => liveEx(d).length); }
 
 function viewCal(c) {
   if (!hasExercises(c)) return `<div class="card empty"><p>Todavía no cargaste tu rutina.</p>
@@ -527,7 +540,7 @@ function viewCal(c) {
         : prevT && prevT.eff ? `<p class="hint">Semana anterior: ${kg(prevT.eff)} · objetivo esta semana: ${kg(Math.round(t.target))}</p>` : ''}
     </div>`;
   const slides = [], tabs = [];
-  const active = c.days.filter(d => d.exercises.length);
+  const active = c.days.filter(d => d.exercises.some(ex => activeIn(ex, w)));
   if (!active.some(d => d.id === ui.dayId)) {
     const today = new Date(); today.setHours(0,0,0,0);
     const next = active.find(d => { const x = sessionDate(c, w, d); return x && x >= today; });
@@ -546,7 +559,7 @@ function viewCal(c) {
       + CORE.map((n, i) => chk(`${w}|${day.id}|c${i}`, n, '')).join('')
       + `<div class="small muted" style="margin:10px 0 2px">3 · Desarrollo</div>`;
     const order = id => { const i = PATTERNS.findIndex(x => x.id === id); return i < 0 ? 99 : i; };
-    const sorted = [...day.exercises].sort((a, b) => order(a.pattern || patternOf(a.name)) - order(b.pattern || patternOf(b.name)));
+    const sorted = day.exercises.filter(ex => activeIn(ex, w)).sort((a, b) => order(a.pattern || patternOf(a.name)) - order(b.pattern || patternOf(b.name)));
     let lastPat = null;
     for (const ex of sorted) {
       const pid = ex.pattern || patternOf(ex.name), pt = PATTERNS.find(x => x.id === pid);
@@ -556,11 +569,12 @@ function viewCal(c) {
       const changed = logChanged(r);
       const up = r.prev && r.planned.weight > r.prev.weight ? `<span class="delta">▲ +${fmt(fix(r.planned.weight - r.prev.weight))} kg</span>`
         : r.prev && ex.bodyw && r.planned.reps > r.prev.reps ? `<span class="delta">▲ +${fmt(r.planned.reps - r.prev.reps)} ${r.planned.reps - r.prev.reps === 1 ? 'rep' : 'repes'}</span>` : '';
-      const load = ex.bodyw ? 'peso corporal' + (r.eff.weight ? ' + ' + kg(r.eff.weight) : '') : (r.eff.weight ? kg(r.eff.weight) : `<span class="warn">${w === 1 ? 'sin peso · tocá para cargarlo' : 'cargá el peso en la S1'}</span>`);
+      const load = ex.bodyw ? 'peso corporal' + (r.eff.weight ? ' + ' + kg(r.eff.weight) : '') : (r.eff.weight ? kg(r.eff.weight) : `<span class="warn">${r.base ? 'sin peso · tocá para cargarlo' : `cargá el peso en la S${exStart(ex)}`}</span>`);
+      const shown = (isDone && r.log.snap && r.log.snap.name) || ex.name;
       rows += `<div class="sess-ex">
         <button class="check ${isDone ? 'on' : ''}" data-a="done" data-k="${k}" aria-label="Marcar hecho">${isDone ? '✓' : ''}</button>
         <div class="body" data-a="open" data-k="${k}">
-          <div class="row between"><span class="name">${esc(ex.name || 'Ejercicio')} ${vidBtn(ex.name)}</span><span class="vm small">${vol(r.eff) ? kg(vol(r.eff)) : ''}</span></div>
+          <div class="row between"><span class="name">${esc(shown || 'Ejercicio')} ${vidBtn(shown)}</span><span class="vm small">${vol(r.eff) ? kg(vol(r.eff)) : ''}</span></div>
           <div class="big">${fmt(r.eff.sets)} × ${fmt(r.eff.reps)} · <b>${load}</b> ${!changed ? up : ''}</div>
           ${ex.note ? `<div class="small note">📝 ${esc(ex.note)}</div>` : ''}
           <div class="small muted">${changed ? `Sugerido: ${fmt(r.planned.sets)} × ${fmt(r.planned.reps)} · ${kg(r.planned.weight)} — <b>editado</b>` : ''}</div>
@@ -573,10 +587,10 @@ function viewCal(c) {
             ${vidField(ex.name)}
             <label style="margin-top:6px">Observación (opcional, vale para todas las semanas)<input data-f="exNote" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.note || '')}" placeholder="Ej: AHAP, mantener 2 seg arriba"></label>
             <div class="row between" style="margin-top:8px">
-              ${w === 1 ? '<span></span>' : `<button class="ghost" data-a="reset" data-k="${k}">Volver al sugerido</button>`}
+              ${r.base ? '<span></span>' : `<button class="ghost" data-a="reset" data-k="${k}">Volver al sugerido</button>`}
               <button class="primary" data-a="open" data-k="">Listo</button>
             </div>
-            <p class="hint">${w === 1 ? 'La semana 1 es tu punto de partida: lo que cargues acá queda en tu rutina y de ahí salen las semanas 2 a 5.' : 'Lo que cambies acá vale para esta semana, y las siguientes se calculan desde acá.'}</p>
+            <p class="hint">${r.base ? `La semana ${w} es el punto de partida de este ejercicio: lo que cargues acá queda en tu rutina y de ahí salen las semanas siguientes.` : 'Lo que cambies acá vale para esta semana, y las siguientes se calculan desde acá.'}</p>
           </div>` : ''}
         </div></div>`;
     }
@@ -615,7 +629,7 @@ function viewRut(c) {
     let dayVol = 0;
     const exRow = ex => {
       const bwkg = ex.bodyw ? num(state.settings.bodyweight) : 0, v = vol({ ...ex, bwkg }); dayVol += v;
-      const s1 = c.logs[logKey(1, day.id, ex.id)], s1done = !!(s1 && s1.done), w0 = num(ex.weight);
+      const s1 = c.logs[logKey(exStart(ex), day.id, ex.id)], s1done = !!(s1 && s1.done), w0 = num(ex.weight), sN = 'S' + exStart(ex);
       const start = ex.bodyw ? 'Peso corporal' + (w0 ? ' + ' + kg(w0) : '') : w0 ? kg(w0) : '';
       return `<div class="ex">
         <div class="row" style="align-items:flex-start"><div style="flex:1;min-width:0">${exSelect(day, ex)}</div>
@@ -630,7 +644,7 @@ function viewRut(c) {
         ${ex.bodyw && !num(state.settings.bodyweight) ? `<p class="hint" style="color:var(--deload)">Cargá tu peso corporal para calcular el volumen.</p>` : ''}
         ${vidField(ex.name)}
         <label style="margin-top:6px">Observación (opcional)<input data-f="exNote" data-d="${day.id}" data-e="${ex.id}" value="${esc(ex.note || '')}" placeholder="Ej: AHAP, mantener 2 seg arriba"></label>
-        <div class="row between small" style="margin-top:6px"><span>${start ? `Arranque S1: <b>${start}</b> ${s1done ? '<span class="pill ok">✓ registrado</span>' : '<span class="muted">(provisorio)</span>'}` : '<span class="warn">Peso: cargalo en la semana 1 del calendario</span>'}</span><span class="vm">${v ? 'VM ' + kg(v) : ''}</span></div>
+        <div class="row between small" style="margin-top:6px"><span>${start ? `Arranque ${sN}: <b>${start}</b> ${s1done ? '<span class="pill ok">✓ registrado</span>' : '<span class="muted">(provisorio)</span>'}` : `<span class="warn">Peso: cargalo en la semana ${exStart(ex)} del calendario</span>`}</span><span class="vm">${v ? 'VM ' + kg(v) : ''}</span></div>
       </div>`;
     };
     const cov = coverage(day), okCount = cov.filter(x => x.ok).length;
@@ -640,7 +654,7 @@ function viewRut(c) {
         <div class="small muted">${CORE.join(' · ')}</div></div>
       <div class="blk-title">3 · Desarrollo <span class="pill ${okCount === cov.length ? 'ok' : 'deload'}">${okCount}/${cov.length} patrones</span></div>`;
     for (const pt of PATTERNS) {
-      const list = day.exercises.filter(ex => (ex.pattern || patternOf(ex.name)) === pt.id);
+      const list = liveEx(day).filter(ex => (ex.pattern || patternOf(ex.name)) === pt.id);
       const missing = pt.req && !list.length;
       blocks += `<div class="blk ${missing ? 'missing' : ''}" style="--c:${PCOLOR[pt.id]}">
         <div class="blk-h"><span class="badge">${pt.id}</span>${esc(pt.name)}<span class="blk-s">${missing ? 'Falta elegir' : list.length ? '✓' : ''}</span></div>
@@ -648,7 +662,7 @@ function viewRut(c) {
         <button class="add" data-a="addEx" data-d="${day.id}" data-p="${pt.id}">+ Agregar ${esc(pt.name.replace(' (opcional)', '').toLowerCase())}</button>
       </div>`;
     }
-    const others = day.exercises.filter(ex => !(ex.pattern || patternOf(ex.name)));
+    const others = liveEx(day).filter(ex => !(ex.pattern || patternOf(ex.name)));
     if (others.length) blocks += `<div class="blk" style="--c:var(--muted)"><div class="blk-h"><span class="badge">·</span>Otros</div>${others.map(exRow).join('')}</div>`;
     total += dayVol;
     h += `<div class="card">
@@ -662,7 +676,7 @@ function viewRut(c) {
   }
   h += `<button class="block" data-a="addDay">+ Agregar día</button>
     <div class="card" style="margin-top:12px"><div class="row between"><span>Volumen semana 1</span><span class="vm big">${kg(total)}</span></div>
-    ${hasExercises(c) && c.days.some(d => d.exercises.some(e => !e.bodyw && !num(e.weight))) ? `<p class="hint">Faltan pesos: cargalos en la semana 1 del calendario.</p>` : ''}
+    ${hasExercises(c) && c.days.some(d => liveEx(d).some(e => !e.bodyw && !num(e.weight))) ? `<p class="hint">Faltan pesos: cargalos en la semana 1 del calendario.</p>` : ''}
     ${hasExercises(c) ? `<button class="primary block" style="margin-top:10px" data-a="goS1">Cargar pesos en la semana 1 →</button>` : ''}</div>`;
   return h;
 }
@@ -694,16 +708,19 @@ function viewPro(c) {
     const w = i + 1, done = r.log && r.log.done;
     return `<td class="${w === cur ? 'wk-cur' : ''} ${w > cur && !done ? 'wk-fut' : ''}">${done ? '<b>' + txt + '</b>' : txt}</td>`;
   };
-  const anyBw = c.days.some(d => d.exercises.some(e => e.bodyw));
+  const anyBw = c.days.some(d => liveEx(d).some(e => e.bodyw));
   h += `<div class="card"><h2>Peso por ejercicio (kg)</h2><div class="tablewrap"><table class="prog">${head}`;
   for (const day of c.days) for (const ex of day.exercises) {
+    if (![...Array(WEEKS)].some((_, i) => plan[logKey(i + 1, day.id, ex.id)])) continue;
     h += `<tr><td>${esc(ex.name || 'Ejercicio')}</td>${[...Array(WEEKS)].map((_, i) => { const r = plan[logKey(i+1, day.id, ex.id)];
+      if (!r) return '<td class="muted">·</td>';
       return cell(i, r, ex.bodyw ? fmt(r.eff.reps) + 'r' + (r.eff.weight ? '+' + fmt(r.eff.weight) : '') : r.eff.weight ? fmt(r.eff.weight) : '—'); }).join('')}</tr>`;
   }
   h += `</table></div><p class="hint">En negrita lo que ya hiciste. En pálido lo que la app sugiere para las semanas que vienen.${anyBw ? ' En ejercicios con tu peso corporal se muestran las repes (r) y el lastre si tiene.' : ''}</p></div>`;
   h += `<div class="card"><h2>Volumen por ejercicio (kg)</h2><div class="tablewrap"><table class="prog">${head}`;
   for (const day of c.days) for (const ex of day.exercises) {
-    h += `<tr><td>${esc(ex.name || 'Ejercicio')}</td>${[...Array(WEEKS)].map((_, i) => { const r = plan[logKey(i+1, day.id, ex.id)]; return cell(i, r, fmt(Math.round(vol(r.eff)))); }).join('')}</tr>`;
+    if (![...Array(WEEKS)].some((_, i) => plan[logKey(i + 1, day.id, ex.id)])) continue;
+    h += `<tr><td>${esc(ex.name || 'Ejercicio')}</td>${[...Array(WEEKS)].map((_, i) => { const r = plan[logKey(i+1, day.id, ex.id)]; return r ? cell(i, r, fmt(Math.round(vol(r.eff)))) : '<td class="muted">·</td>'; }).join('')}</tr>`;
   }
   h += `</table></div></div>`;
   return h;
@@ -1369,7 +1386,7 @@ $app.addEventListener('click', async e => {
   if (a === 'done') {
     const k = el.dataset.k, plan = buildPlan(c), r = plan[k];
     c.logs[k] = { ...(c.logs[k] || {}), done: !(r.log && r.log.done), v2: 1 };
-    if (c.logs[k].done) c.logs[k].at = toISO(new Date()); else delete c.logs[k].at;
+    if (c.logs[k].done) c.logs[k].at = toISO(new Date()); else { delete c.logs[k].at; delete c.logs[k].snap; }
     const wk = +k.split('|')[0], tt = weekTotals(c, buildPlan(c), wk);
     if (c.logs[k].done && tt.total && tt.done === tt.total) toast(wk < WEEKS ? `¡Semana ${wk} completa! Sigue la S${wk + 1}` : '¡Terminaste el ciclo!');
     if (!c.logs[k].done && !logChanged({ ...r, log: c.logs[k] })) delete c.logs[k];
@@ -1379,18 +1396,23 @@ $app.addEventListener('click', async e => {
   if (a === 'repeatYes') { startNextCycle(c); commit(); window.scrollTo(0, 0); toast('Nuevo ciclo armado: semana 1 = tu semana 4'); return; }
   if (a === 'repeatNo') { c.repeatAnswered = true; commit(); return; }
   if (a === 'goS1') { ui.tab = 'cal'; ui.week = 1; ui.open = null; render(); window.scrollTo(0, 0); return; }
-  if (a === 'reset') { const l = c.logs[el.dataset.k]; if (l && l.done) c.logs[el.dataset.k] = { done: true, v2: 1 }; else delete c.logs[el.dataset.k]; commit(); return; }
+  if (a === 'reset') { const l = c.logs[el.dataset.k]; if (l && l.done) c.logs[el.dataset.k] = { done: true, v2: 1, at: l.at }; else delete c.logs[el.dataset.k]; commit(); return; }
   if (a === 'addEx') {
     const day = c.days.find(d => d.id === el.dataset.d);
-    day.exercises.push({ id: uid(), name: '', pattern: el.dataset.p || '', sets: 3, reps: 10, weight: '', increment: state.settings.defaultIncrement });
+    const nx = { id: uid(), name: '', pattern: el.dataset.p || '', sets: 3, reps: 10, weight: '', increment: state.settings.defaultIncrement };
+    if (cycleStarted(c)) nx.fromWeek = currentWeek(c);   // a mitad de ciclo: arranca en la semana actual
+    day.exercises.push(nx);
     commit();
     const nid = day.exercises[day.exercises.length - 1].id; $app.querySelector(`[data-f="exPick"][data-e="${nid}"]`)?.focus();
     return;
   }
   if (a === 'delEx') {
     const { day, ex } = findEx(c, el.dataset.d, el.dataset.e);
-    if (ex.name && !confirm(`¿Eliminar "${ex.name}"?`)) return;
-    day.exercises = day.exercises.filter(x => x.id !== ex.id); commit(); return;
+    let lastDone = 0; for (let w = 1; w <= WEEKS; w++) { const l = c.logs[logKey(w, day.id, ex.id)]; if (l && l.done) lastDone = w; }
+    if (!lastDone) { if (ex.name && !confirm(`¿Eliminar "${ex.name}"?`)) return; day.exercises = day.exercises.filter(x => x.id !== ex.id); commit(); return; }
+    const from = Math.max(currentWeek(c), lastDone + 1);
+    if (!confirm(`¿Quitar "${ex.name}" de la rutina? ${from <= WEEKS ? `Sale de la semana ${from} en adelante; ` : ''}lo que ya hiciste queda registrado.`)) return;
+    ex.removedFrom = from; commit(); return;
   }
   if (a === 'addDay') { c.days.push({ id: uid(), name: 'Día ' + (c.days.length + 1), weekday: '', exercises: [] }); commit(); return; }
   if (a === 'delDay') {
@@ -1444,7 +1466,15 @@ $app.addEventListener('change', e => {
   else if (f === 'dayName') c.days.find(d => d.id === el.dataset.d).name = v.trim() || 'Día';
   else if (f === 'weekday') c.days.find(d => d.id === el.dataset.d).weekday = v === '' ? '' : Number(v);
   else if (f === 'exName') findEx(c, el.dataset.d, el.dataset.e).ex.name = v.trim();
-  else if (f === 'exPick') { const { ex } = findEx(c, el.dataset.d, el.dataset.e);
+  else if (f === 'exPick') { let { day, ex } = findEx(c, el.dataset.d, el.dataset.e);
+    // cambiar un ejercicio que ya hiciste = queda el viejo en lo hecho y arranca uno nuevo desde la semana actual
+    let lastDone = 0; for (let w = 1; w <= WEEKS; w++) { const l = c.logs[logKey(w, day.id, ex.id)]; if (l && l.done) lastDone = w; }
+    if (lastDone && v !== ex.name) {
+      const from = Math.max(currentWeek(c), lastDone + 1), old = ex;
+      ex = { id: uid(), name: '', pattern: old.pattern, sets: old.sets, reps: old.reps, weight: '', increment: old.increment, rest: old.rest, fromWeek: from };
+      old.removedFrom = from; day.exercises.splice(day.exercises.indexOf(old) + 1, 0, ex);
+      toast(from <= WEEKS ? `Desde la semana ${from}. Cargale el peso en esa semana del calendario.` : 'Lo ya hecho queda como estaba.');
+    }
     if (v === '__other') { ex.custom = true; if (patternOf(ex.name)) ex.name = ''; } else { ex.custom = false; ex.name = v; ex.pattern = patternOf(v) || ex.pattern; if (BW_RE.test(v) && !num(ex.weight)) ex.bodyw = true; } }
   else if (f === 'exBw') {
     const { ex } = findEx(c, el.dataset.d, el.dataset.e); ex.bodyw = el.checked;
@@ -1461,7 +1491,8 @@ $app.addEventListener('change', e => {
   else if (f === 'ex') { const { ex } = findEx(c, el.dataset.d, el.dataset.e); ex[el.dataset.p] = el.dataset.p === 'increment' ? num(v) : (v === '' ? '' : num(v)); }
   else if (f === 'log') {
     const k = el.dataset.k, r = buildPlan(c)[k], f = el.dataset.p;
-    if (k.startsWith('1|')) { const [, d, e] = k.split('|'); findEx(c, d, e).ex[f] = v === '' ? '' : num(v); commit(); return; }
+    if (r && r.base) { const [, d, e] = k.split('|'); findEx(c, d, e).ex[f] = v === '' ? '' : num(v); if (c.logs[k] && c.logs[k].snap) c.logs[k].snap[f] = num(v); commit(); return; }
+    if (c.logs[k] && c.logs[k].snap) c.logs[k].snap[f] = v === '' ? num(r.planned[f]) : num(v);
     const l = c.logs[k] = { ...(c.logs[k] || {}), v2: 1 };
     if (v === '' || num(v) === num(r.planned[f])) delete l[f]; else l[f] = num(v);   // igual al sugerido = sin cambio
     if (!l.done && !logChanged({ ...r, log: l })) delete c.logs[k];
