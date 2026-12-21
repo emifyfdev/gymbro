@@ -136,6 +136,16 @@ label.chk input{width:auto;margin:0}
 details summary{cursor:pointer;font-weight:600;padding:6px 0;color:var(--accent)}
 .set-h{font-size:12px;color:var(--muted);margin:10px 0 0;font-weight:600}
 .grp{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted);margin:12px 0 0}
+.clock{margin-left:auto;width:34px;height:34px;padding:0;border-radius:50%;font-size:17px;line-height:1;background:color-mix(in srgb,var(--accent) 16%,transparent);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+#tmr{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;color:#fff;padding:max(22px,env(safe-area-inset-top)) 20px max(26px,env(safe-area-inset-bottom));user-select:none;-webkit-user-select:none;transition:background .25s}
+#tmr.on{display:flex}#tmr.work{background:#16a34a}#tmr.rest{background:#dc2626}#tmr.warn{background:#f59e0b;color:#1c1300}#tmr.end{background:#0f766e}
+#tmr .tx{position:absolute;top:max(14px,env(safe-area-inset-top));right:16px;background:none;border:0;color:inherit;font-size:26px;padding:6px}
+#tmr .en{font-size:19px;font-weight:700;margin-top:18px;padding:0 30px}#tmr .es{font-size:15px;opacity:.9;margin-top:5px}
+#tmr .dots{display:flex;gap:8px;justify-content:center;margin-top:10px}#tmr .dots i{width:11px;height:11px;border-radius:50%;background:currentColor;opacity:.3}#tmr .dots i.f{opacity:1}
+#tmr .tw{font-size:38px;font-weight:900;letter-spacing:3px}#tmr .tb{font-size:min(30vw,140px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;margin-top:10px}
+#tmr .th{font-size:15px;opacity:.9;margin-top:10px}#tmr .tr{display:flex;gap:12px;width:100%;max-width:460px}
+#tmr .tr button{flex:1;background:transparent;border:2px solid currentColor;color:inherit;border-radius:14px;padding:14px 0;font-size:17px;font-weight:700}
+#tmr .tr button.big{background:#fff;color:#15803d;border-color:#fff;padding:20px 0;font-size:20px}
 </style>
 </head>
 <body>
@@ -247,7 +257,7 @@ function newCycle(name, start) {
 }
 function defaultState() {
   const c = newCycle();
-  return { version: 1, settings: { progression: 5, deload: 50, deloadMode: 'weight', defaultIncrement: 2.5, bodyweight: '' },
+  return { version: 1, settings: { progression: 5, deload: 50, deloadMode: 'weight', defaultIncrement: 2.5, bodyweight: '', defaultRest: 90 },
     cycles: [c], activeCycleId: c.id };
 }
 function cycle() { if (!state || !state.cycles) return null; return state.cycles.find(c => c.id === state.activeCycleId) || state.cycles[0]; }
@@ -463,7 +473,11 @@ function setupSwipe() {
     }, 80);
   }, { passive: true });
 }
-function warm(c) { return c.warm || (c.warm = { mobSets: 3, mobReps: 10, coreSets: 3, coreSecs: 30 }); }
+function warm(c) { const w = c.warm || (c.warm = { mobSets: 3, mobReps: 10, coreSets: 3, coreSecs: 30 }); if (w.mobRest == null) w.mobRest = 30; if (w.coreRest == null) w.coreRest = 15; return w; }
+const mmss = n => { n = Math.max(0, Math.ceil(n)); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
+const restOf = ex => num(ex.rest) || num(state.settings.defaultRest) || 90;
+const timeSel = (attrs, val, opts) => `<select ${attrs}>${opts.map(o => `<option value="${o}" ${num(val) === o ? 'selected' : ''}>${o ? mmss(o) : 'Sin pausa'}</option>`).join('')}</select>`;
+const REST_OPTS = [30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
 function cycleFinished(c, plan) { const t = weekTotals(c, plan, WEEKS); return t.total > 0 && t.done === t.total; }
 function coverage(day) {
   const have = new Set(day.exercises.map(e => e.pattern || patternOf(e.name)));
@@ -540,9 +554,10 @@ function viewCal(c) {
     const chk = (key, label, sub) => { const on = c.logs[key] && c.logs[key].done;
       return `<div class="sess-ex"><button class="check ${on ? 'on' : ''}" data-a="tick" data-k="${key}" aria-label="Marcar hecho">${on ? '✓' : ''}</button>
         <div class="body"><span class="name" style="font-weight:500">${esc(label)} ${vidBtn(label)}</span> <span class="small muted">${sub}</span></div></div>`; };
-    let rows = `<div class="small muted" style="margin:4px 0 2px">1 · Movilidad — ${wm.mobSets} × ${wm.mobReps} repes</div>`
+    const clk = kind => `<button class="clock" data-a="timer" data-kind="${kind}" data-d="${day.id}" aria-label="Cronómetro">⏱</button>`;
+    let rows = `<div class="grp" style="margin:4px 0 2px">1 · Movilidad — ${wm.mobSets} × ${wm.mobReps} repes${clk('mob')}</div>`
       + MOBILITY.map((n, i) => chk(`${w}|${day.id}|m${i}`, n, '')).join('')
-      + `<div class="small muted" style="margin:10px 0 2px">2 · Zona media — ${wm.coreSets} × ${wm.coreSecs}"</div>`
+      + `<div class="grp" style="margin:10px 0 2px">2 · Zona media — ${wm.coreSets} × ${wm.coreSecs}"${clk('core')}</div>`
       + CORE.map((n, i) => chk(`${w}|${day.id}|c${i}`, n, '')).join('')
       + `<div class="small muted" style="margin:10px 0 2px">3 · Desarrollo</div>`;
     const order = id => { const i = PATTERNS.findIndex(x => x.id === id); return i < 0 ? 99 : i; };
@@ -550,7 +565,7 @@ function viewCal(c) {
     let lastPat = null;
     for (const ex of sorted) {
       const pid = ex.pattern || patternOf(ex.name), pt = PATTERNS.find(x => x.id === pid);
-      if (pid !== lastPat) { lastPat = pid; rows += `<div class="grp" style="--c:${PCOLOR[pid] || 'var(--muted)'}"><span class="badge">${pid || '·'}</span>${esc(pt ? pt.name : 'Otros')}</div>`; }
+      if (pid !== lastPat) { lastPat = pid; rows += `<div class="grp" style="--c:${PCOLOR[pid] || 'var(--muted)'}"><span class="badge">${pid || '·'}</span>${esc(pt ? pt.name : 'Otros')}${clk('pat:' + (pid || ''))}</div>`; }
       const k = logKey(w, day.id, ex.id), r = plan[k], isDone = r.log && r.log.done, open = ui.open === k;
       dayVol += vol(r.eff); if (isDone) done++;
       const changed = logChanged(r);
@@ -603,13 +618,16 @@ function viewRut(c) {
   const wm = warm(c);
   h += `<div class="card"><h2>En todas las sesiones</h2>
     <div class="small"><b>1 · Movilidad:</b> ${MOBILITY.join(', ')}</div>
-    <div class="grid4" style="grid-template-columns:1fr 1fr;margin:6px 0 12px">
+    <div class="grid3" style="margin:6px 0 12px">
       <label>Series<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="warm" data-p="mobSets" value="${wm.mobSets}"></label>
-      <label>Repes<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="warm" data-p="mobReps" value="${wm.mobReps}"></label></div>
+      <label>Repes<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="warm" data-p="mobReps" value="${wm.mobReps}"></label>
+      <label>Pausa${timeSel('data-f="warm" data-p="mobRest"', wm.mobRest, [0, 15, 20, 30, 45, 60])}</label></div>
     <div class="small"><b>2 · Zona media:</b> ${CORE.join(', ')}</div>
-    <div class="grid4" style="grid-template-columns:1fr 1fr;margin-top:6px">
-      <label>Series (3 o 4)<select data-f="warm" data-p="coreSets">${[3, 4].map(n => `<option ${wm.coreSets == n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <label>Segundos<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-f="warm" data-p="coreSecs" value="${wm.coreSecs}"></label></div>
+    <div class="grid3" style="margin-top:6px">
+      <label>Series<select data-f="warm" data-p="coreSets">${[3, 4].map(n => `<option ${wm.coreSets == n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label>Trabajo${timeSel('data-f="warm" data-p="coreSecs"', wm.coreSecs, [15, 20, 25, 30, 40, 45, 60, 90])}</label>
+      <label>Pausa${timeSel('data-f="warm" data-p="coreRest"', wm.coreRest, [0, 10, 15, 20, 30, 45, 60])}</label></div>
+    <p class="hint">Con el ⏱ del calendario: movilidad te deja hacer cada serie a tu ritmo y descansa lo que pusiste; la zona media corre sola (trabajo en verde, pausa en rojo).</p>
     <p class="hint"><b>3 · Desarrollo:</b> en cada día elegí al menos un ejercicio de cada patrón (A–E). F es opcional.</p></div>`;
   for (const day of c.days) {
     let dayVol = 0;
@@ -626,6 +644,7 @@ function viewRut(c) {
           ${ex.bodyw ? `<label>Tu peso kg<input type="text" inputmode="decimal" autocomplete="off" data-f="set" data-p="bodyweight" value="${esc(state.settings.bodyweight ?? '')}"></label>` : `<label>Salto kg<select data-f="ex" data-p="increment" data-d="${day.id}" data-e="${ex.id}">
             ${[1, 1.25, 2, 2.5, 5].map(o => `<option value="${o}" ${num(ex.increment || state.settings.defaultIncrement) === o ? 'selected' : ''}>${fmt(o)}</option>`).join('')}</select></label>`}
         </div>
+        <label style="margin-top:6px">Descanso entre series${timeSel(`data-f="ex" data-p="rest" data-d="${day.id}" data-e="${ex.id}"`, restOf(ex), REST_OPTS)}</label>
         <label class="chk" style="margin-top:6px"><input type="checkbox" data-f="exBw" data-d="${day.id}" data-e="${ex.id}" ${ex.bodyw ? 'checked' : ''}> <span>Con mi peso corporal <span class="muted small">(suben las repes, no el peso)</span></span></label>
         ${ex.bodyw && !num(state.settings.bodyweight) ? `<p class="hint" style="color:var(--deload)">Cargá tu peso corporal para calcular el volumen.</p>` : ''}
         ${vidField(ex.name)}
@@ -718,6 +737,7 @@ function viewAju(c) {
     <label>Cómo bajar el volumen en la semana 5<select data-f="set" data-p="deloadMode">
       <option value="weight" ${st.deloadMode === 'weight' ? 'selected' : ''}>Bajar el peso (mismas series y repes)</option>
       <option value="sets" ${st.deloadMode === 'sets' ? 'selected' : ''}>Bajar las series (mismo peso)</option></select></label>
+    <label>Descanso entre series por defecto${timeSel('data-f="set" data-p="defaultRest"', state.settings.defaultRest || 90, REST_OPTS)}</label>
     <label>Salto de peso por defecto (kg)<select data-f="set" data-p="defaultIncrement">
       ${[1, 1.25, 2, 2.5, 5].map(o => `<option value="${o}" ${num(st.defaultIncrement) === o ? 'selected' : ''}>${fmt(o)}</option>`).join('')}</select></label>
     <p class="hint">El peso sugerido se redondea al salto del ejercicio y siempre sube al menos un salto por semana.</p></div>
@@ -1340,6 +1360,95 @@ function changeProfileOrProg(f, el, v) {
   return false;
 }
 
+/* ============ Cronómetro (verde trabajo · rojo descanso · amarillo últimos 3") ============ */
+let T = null, actx = null, wlock = null;
+const tmrEl = () => document.getElementById('tmr') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'tmr' }));
+function beep(f = 880, d = 0.12) {
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = f; g.gain.value = 0.25; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + d); } catch (e) {}
+}
+const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+async function keepAwake(on) {
+  try { if (on && 'wakeLock' in navigator && !wlock) { wlock = await navigator.wakeLock.request('screen'); wlock.addEventListener('release', () => { wlock = null; }); }
+    if (!on && wlock) { await wlock.release(); wlock = null; } } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (T && document.visibilityState === 'visible') { keepAwake(true); tmrTick(); } });
+/* Pasos: {kind:'work'|'rest', secs?, title, sub, dot, dots, after?} — 'work' sin secs = a tu ritmo (botón "Terminé la serie"). */
+function tmrSteps(c, kind, dayId) {
+  const w = ui.week, day = c.days.find(d => d.id === dayId), wm = warm(c), plan = buildPlan(c), steps = [];
+  const mark = key => () => { const l = c.logs[key] = { ...(c.logs[key] || {}), done: true, v2: 1 }; if (!l.at) l.at = toISO(new Date()); };
+  if (kind === 'mob' || kind === 'core') {
+    const list = kind === 'mob' ? MOBILITY : CORE, n = num(kind === 'mob' ? wm.mobSets : wm.coreSets) || 1, pause = num(kind === 'mob' ? wm.mobRest : wm.coreRest);
+    list.forEach((name, i) => { for (let sI = 1; sI <= n; sI++) {
+      const last = sI === n, key = `${w}|${day.id}|${kind === 'mob' ? 'm' : 'c'}${i}`;
+      steps.push({ kind: 'work', secs: kind === 'core' ? num(wm.coreSecs) || 30 : 0, title: name, sub: kind === 'mob' ? `Serie ${sI} de ${n} · ${wm.mobReps} repes` : `Serie ${sI} de ${n}`, dot: sI, dots: n, after: last ? mark(key) : null });
+      const nextName = last ? list[i + 1] : name;
+      if (pause && nextName) steps.push({ kind: 'rest', secs: pause, title: name, sub: `Sigue: ${last ? nextName : 'serie ' + (sI + 1) + ' de ' + n}`, dot: sI, dots: n });
+    } });
+  } else {
+    const pid = kind.slice(4), exs = day.exercises.filter(ex => (ex.pattern || patternOf(ex.name) || '') === pid);
+    exs.forEach((ex, i) => {
+      const k = logKey(w, day.id, ex.id), r = plan[k], n = num(r.eff.sets) || 1, load = ex.bodyw ? 'peso corporal' + (r.eff.weight ? ' + ' + kg(r.eff.weight) : '') : r.eff.weight ? kg(r.eff.weight) : 'sin peso';
+      for (let sI = 1; sI <= n; sI++) {
+        const last = sI === n, next = last ? exs[i + 1] : ex;
+        steps.push({ kind: 'work', secs: 0, title: ex.name, sub: `${fmt(r.eff.reps)} repes · ${load}`, dot: sI, dots: n, after: last ? mark(k) : null });
+        if (next) steps.push({ kind: 'rest', secs: restOf(ex), title: ex.name, sub: `Próxima: ${last ? next.name + ' · serie 1' : 'serie ' + (sI + 1) + ' de ' + n}`, dot: sI, dots: n });
+      }
+    });
+  }
+  return steps;
+}
+function tmrStart(kind, dayId) {
+  const steps = tmrSteps(cycle(), kind, dayId); if (!steps.length) { toast('No hay ejercicios en este bloque'); return; }
+  beep(660, 0.05); keepAwake(true);
+  T = { steps, i: 0, t0: Date.now(), extra: 0, paused: 0, pauseAt: 0, beeped: -1 };
+  if (!T.iv) T.iv = setInterval(tmrTick, 200);
+  tmrEl().classList.add('on'); tmrTick();
+}
+function tmrStop() { if (T) clearInterval(T.iv); T = null; keepAwake(false); const el = tmrEl(); el.className = ''; el.innerHTML = ''; commit(); }
+function tmrNext() {
+  const st = T.steps[T.i]; if (st && st.after) st.after();
+  T.i++; T.t0 = Date.now(); T.extra = 0; T.paused = 0; T.pauseAt = 0; T.beeped = -1;
+  buzz(T.i >= T.steps.length ? [200, 100, 200, 100, 400] : 250); beep(T.i >= T.steps.length ? 1046 : 988, 0.35);
+  save(); tmrTick();
+}
+function tmrLeft() { const st = T.steps[T.i]; const el = ((T.pauseAt || Date.now()) - T.t0 - T.paused) / 1000; return st.secs + T.extra - el; }
+function tmrTick() {
+  if (!T) return; const el = tmrEl();
+  let moved = false;
+  while (T.i < T.steps.length && T.steps[T.i].secs && !T.pauseAt && tmrLeft() <= 0) {   // también recupera lo que pasó con la pantalla apagada
+    const st = T.steps[T.i]; if (st.after) st.after();
+    T.t0 += (st.secs + T.extra) * 1000 + T.paused; T.i++; T.extra = 0; T.paused = 0; T.beeped = -1; moved = true;
+  }
+  if (moved) { save(); if (T.i < T.steps.length) { buzz(250); beep(988, 0.35); } else { buzz([200, 100, 200, 100, 400]); beep(1046, 0.35); } }
+  if (T.i >= T.steps.length) { if (el.dataset.k !== 'end') { save(); el.dataset.k = 'end'; el.className = 'on end';
+      el.innerHTML = `<button class="tx" data-t="x" aria-label="Cerrar">✕</button><div></div><div><div class="tw">¡LISTO!</div><div class="th" style="font-size:18px">Bloque terminado y marcado como hecho 💪</div></div><div class="tr"><button class="big" data-t="x" style="color:#0f766e">Volver</button></div>`; }
+    return; }
+  const st = T.steps[T.i], timed = !!st.secs, left = timed ? tmrLeft() : 0, warnNow = timed && left <= 3.05;
+  if (timed && !T.pauseAt) { const sec = Math.ceil(left); if (sec <= 3 && sec >= 1 && sec !== T.beeped) { T.beeped = sec; beep(880, 0.12); buzz(80); } }
+  const cls = 'on ' + (warnNow ? 'warn' : st.kind);
+  const word = st.kind === 'rest' ? (warnNow ? 'PREPARATE' : 'DESCANSO') : timed ? (warnNow ? '¡YA CASI!' : 'TRABAJO') : '¡A TRABAJAR!';
+  const big = timed ? (warnNow && st.kind === 'rest' ? String(Math.max(1, Math.ceil(left))) : mmss(left)) : `${st.dot}<span style="font-size:.4em;opacity:.8"> de ${st.dots}</span>`;
+  const help = st.kind === 'rest' ? `de ${mmss(st.secs + T.extra)}` : timed ? `de ${mmss(st.secs)}` : 'serie';
+  const btns = !timed ? `<button class="big" data-t="done">✓ Terminé la serie</button>`
+    : st.kind === 'rest' ? `<button data-t="plus">+15"</button><button data-t="skip">Saltar ⏭</button>`
+    : `<button data-t="pause">${T.pauseAt ? '▶ Seguir' : '⏸ Pausar'}</button><button data-t="skip">Saltar ⏭</button>`;
+  const key = [T.i, cls, word, big, help, btns].join('|');
+  if (el.dataset.k === key) return; el.dataset.k = key; el.className = cls;
+  el.innerHTML = `<button class="tx" data-t="x" aria-label="Cerrar">✕</button>
+    <div><div class="en">${esc(st.title)}</div><div class="es">${esc(st.sub)}</div><div class="dots">${Array.from({ length: st.dots }, (_, j) => `<i class="${j < st.dot ? 'f' : ''}"></i>`).join('')}</div></div>
+    <div><div class="tw">${word}</div><div class="tb">${big}</div><div class="th">${help}</div></div>
+    <div class="tr">${btns}</div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#tmr [data-t]'); if (!b || !T) return;
+  const t = b.dataset.t;
+  if (t === 'x') { if (T.i < T.steps.length && !confirm('¿Salir del cronómetro? Lo que ya terminaste queda marcado.')) return; tmrStop(); }
+  else if (t === 'done' || t === 'skip') tmrNext();
+  else if (t === 'plus') { T.extra += 15; tmrTick(); }
+  else if (t === 'pause') { if (T.pauseAt) { T.paused += Date.now() - T.pauseAt; T.pauseAt = 0; } else T.pauseAt = Date.now(); tmrTick(); }
+});
+
 /* ============ Acciones ============ */
 let toastT;
 function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
@@ -1378,6 +1487,7 @@ $app.addEventListener('click', async e => {
   if (a === 'tick') { const k = el.dataset.k; if (c.logs[k] && c.logs[k].done) delete c.logs[k]; else c.logs[k] = { done: true, at: toISO(new Date()) }; commit(); return; }
   if (a === 'repeatYes') { startNextCycle(c); commit(); window.scrollTo(0, 0); toast('Nuevo ciclo armado: semana 1 = tu semana 4'); return; }
   if (a === 'repeatNo') { c.repeatAnswered = true; commit(); return; }
+  if (a === 'timer') { tmrStart(el.dataset.kind, el.dataset.d); return; }
   if (a === 'goS1') { ui.tab = 'cal'; ui.week = 1; ui.open = null; render(); window.scrollTo(0, 0); return; }
   if (a === 'reset') { const l = c.logs[el.dataset.k]; if (l && l.done) c.logs[el.dataset.k] = { done: true, v2: 1 }; else delete c.logs[el.dataset.k]; commit(); return; }
   if (a === 'addEx') {
