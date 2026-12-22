@@ -82,6 +82,8 @@ button.block{width:100%}
 .sess-ex .name{font-weight:600}
 .big{font-size:17px;font-variant-numeric:tabular-nums}
 .delta{font-size:12px;color:var(--ok);font-weight:600}
+.vmcmp{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;margin-top:4px}
+.vmcmp.up{color:var(--ok);background:var(--ok-soft)}.vmcmp.down{color:var(--danger);background:color-mix(in srgb,var(--danger) 15%,transparent)}.vmcmp.short{color:var(--deload);background:var(--deload-soft)}
 .edit{margin-top:8px;background:var(--input);border:1px solid var(--line);border-radius:10px;padding:10px}
 .edit input{background:var(--card)}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);
@@ -505,6 +507,21 @@ function startNextCycle(c) {
   state.cycles.push(nc); state.activeCycleId = nc.id; ui.week = 1; ui.open = null;
 }
 
+/* VM de un ejercicio hecho contra la semana anterior y contra lo que pedía el plan. */
+const pctf = n => { const a = Math.abs(n); return (a < 10 ? a.toFixed(1).replace('.', ',').replace(',0', '') : String(Math.round(a))); };
+const sgn = n => (n >= 0 ? '+' : '−') + pctf(n) + '%';
+function vmCmp(a, b, plan) {   // a: semana anterior, b: hecho, plan: sugerido
+  if (!a || !b) return null;
+  const pct = (b - a) / a * 100, planPct = (plan - a) / a * 100;
+  const kind = pct < -0.5 ? 'down' : pct >= planPct - 0.5 ? 'up' : 'short';
+  return { kind, pct, planPct, a, b };
+}
+function vmCompare(r, w) {
+  if (!r || !r.prev || w >= WEEKS) return null;
+  const c = vmCmp(vol(r.prev), vol(r.eff), vol(r.planned)); if (!c) return null;
+  c.label = `${Math.abs(c.pct) < 0.5 ? '= ' : c.pct > 0 ? '▲ ' : '▼ '}${sgn(c.pct)} VM vs S${w - 1} · plan ${sgn(c.planPct)}${c.kind === 'up' ? ' ✓' : ''}`;
+  return c;
+}
 function hasExercises(c) { return c.days.some(d => liveEx(d).length); }
 
 function viewCal(c) {
@@ -575,7 +592,8 @@ function viewCal(c) {
         <button class="check ${isDone ? 'on' : ''}" data-a="done" data-k="${k}" aria-label="Marcar hecho">${isDone ? '✓' : ''}</button>
         <div class="body" data-a="open" data-k="${k}">
           <div class="row between"><span class="name">${esc(shown || 'Ejercicio')} ${vidBtn(shown)}</span><span class="vm small">${vol(r.eff) ? kg(vol(r.eff)) : ''}</span></div>
-          <div class="big">${fmt(r.eff.sets)} × ${fmt(r.eff.reps)} · <b>${load}</b> ${!changed ? up : ''}</div>
+          <div class="big">${fmt(r.eff.sets)} × ${fmt(r.eff.reps)} · <b>${load}</b> ${!changed && !isDone ? up : ''}</div>
+          ${(() => { const cmp = isDone && vmCompare(r, w); return cmp ? `<span class="vmcmp ${cmp.kind}">${cmp.label}</span>` : ''; })()}
           ${ex.note ? `<div class="small note">📝 ${esc(ex.note)}</div>` : ''}
           <div class="small muted">${changed ? `Sugerido: ${fmt(r.planned.sets)} × ${fmt(r.planned.reps)} · ${kg(r.planned.weight)} — <b>editado</b>` : ''}</div>
           ${open ? `<div class="edit">
@@ -1359,7 +1377,7 @@ function changeProfileOrProg(f, el, v) {
 
 /* ============ Acciones ============ */
 let toastT;
-function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), Math.max(2200, Math.min(6000, msg.length * 60))); }
 function findEx(c, d, e) { const day = c.days.find(x => x.id === d); return { day, ex: day && day.exercises.find(x => x.id === e) }; }
 function commit() { save(); render(); }
 
@@ -1387,8 +1405,17 @@ $app.addEventListener('click', async e => {
     const k = el.dataset.k, plan = buildPlan(c), r = plan[k];
     c.logs[k] = { ...(c.logs[k] || {}), done: !(r.log && r.log.done), v2: 1 };
     if (c.logs[k].done) c.logs[k].at = toISO(new Date()); else { delete c.logs[k].at; delete c.logs[k].snap; }
-    const wk = +k.split('|')[0], tt = weekTotals(c, buildPlan(c), wk);
-    if (c.logs[k].done && tt.total && tt.done === tt.total) toast(wk < WEEKS ? `¡Semana ${wk} completa! Sigue la S${wk + 1}` : '¡Terminaste el ciclo!');
+    const wk = +k.split('|')[0], plan2 = buildPlan(c), tt = weekTotals(c, plan2, wk);
+    if (c.logs[k].done) { const cmp = vmCompare(plan2[k], wk), nm = findEx(c, k.split('|')[1], k.split('|')[2]).ex.name;
+      if (cmp) toast(`${nm}: ${Math.abs(cmp.pct) < 0.5 ? 'igualaste el VM' : (cmp.pct > 0 ? 'subiste' : 'bajaste') + ' el VM ' + sgn(cmp.pct)} (${kg(Math.round(cmp.a))} → ${kg(Math.round(cmp.b))}). `
+        + (cmp.kind === 'up' ? `Cumpliste el plan (${sgn(cmp.planPct)}) ✓` : `El plan era ${sgn(cmp.planPct)}.`)); }
+    if (c.logs[k].done && tt.total && tt.done === tt.total) {
+      const pv = wk > 1 && wk < WEEKS ? weekTotals(c, plan2, wk - 1).eff : 0;
+      let pl = 0; for (const d of c.days) for (const ex of d.exercises) { const rr = plan2[logKey(wk, d.id, ex.id)]; if (rr) pl += vol(rr.planned); }
+      const cw = pv ? vmCmp(pv, tt.eff, pl) : null;
+      const vm = cw ? ` VM ${sgn(cw.pct)} vs S${wk - 1} (plan ${sgn(cw.planPct)}${cw.kind === 'up' ? ' ✓' : ''}).` : '';
+      toast(wk < WEEKS ? `¡Semana ${wk} completa!${vm} Sigue la S${wk + 1}` : '¡Terminaste el ciclo!');
+    }
     if (!c.logs[k].done && !logChanged({ ...r, log: c.logs[k] })) delete c.logs[k];
     commit(); return;
   }
