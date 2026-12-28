@@ -82,6 +82,8 @@ button.block{width:100%}
 .sess-ex .name{font-weight:600}
 .big{font-size:17px;font-variant-numeric:tabular-nums}
 .delta{font-size:12px;color:var(--ok);font-weight:600}
+.weeks button.on small span{color:inherit!important}
+.sess-ex.skip .check{border-color:var(--danger);color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent)}.sess-ex.skip .body{opacity:.75}
 .vmcmp{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;margin-top:4px}
 .vmcmp.up{color:var(--ok);background:var(--ok-soft)}.vmcmp.down{color:var(--danger);background:color-mix(in srgb,var(--danger) 15%,transparent)}.vmcmp.short{color:var(--deload);background:var(--deload-soft)}
 .edit{margin-top:8px;background:var(--input);border:1px solid var(--line);border-radius:10px;padding:10px}
@@ -311,7 +313,7 @@ function buildPlan(c) {
   for (const day of c.days) for (const ex of day.exercises) {
     const inc = num(ex.increment) || num(st.defaultIncrement) || 2.5, bwkg = ex.bodyw ? num(st.bodyweight) : 0, sw = exStart(ex);
     const S = num(ex.sets), R = num(ex.reps);   // series y repes de la rutina: valen para las semanas que vienen
-    let prev = null, first = null;
+    let prev = null, first = null, prevSkipped = false, lastReal = null, lastRealW = 0;
     for (let w = sw; w <= WEEKS; w++) {
       if (!activeIn(ex, w)) break;
       let planned, target;
@@ -321,7 +323,8 @@ function buildPlan(c) {
       } else if (w < WEEKS) {
         planned = { sets: S, reps: R, weight: prev.weight, bwkg };
         target = vol(prev) * (1 + p);
-        if (!ex.bodyw && prev.weight > 0 && S * R > 0) {
+        if (prevSkipped) { planned.reps = ex.bodyw ? prev.reps : R; target = vol(planned); }   // no lo hiciste: se repite
+        else if (!ex.bodyw && prev.weight > 0 && S * R > 0) {
           let wt = roundTo(target / (S * R), inc);
           if (S * R <= prev.sets * prev.reps && wt <= prev.weight) wt = fix(prev.weight + inc);   // siempre sube al menos un salto
           planned.weight = Math.max(wt, prev.weight);                                            // nunca baja en semanas de carga
@@ -352,9 +355,11 @@ function buildPlan(c) {
         if (!log.snap) log.snap = { sets: eff.sets, reps: eff.reps, weight: eff.weight, bwkg: eff.bwkg, name: ex.name };
         else Object.assign(eff, { sets: num(log.snap.sets), reps: num(log.snap.reps), weight: num(log.snap.weight), bwkg: num(log.snap.bwkg ?? bwkg) });
       }
-      out[logKey(w, day.id, ex.id)] = { planned, target, log, eff, prev: w > sw ? prev : null, noWeight: !ex.bodyw && !num(eff.weight), base: w === sw };
+      const skipped = !!(c.closed && c.closed[w]) && !(log && log.done);
+      out[logKey(w, day.id, ex.id)] = { planned, target, log, eff, prev: w > sw ? prev : null, cmpPrev: lastReal, cmpW: lastRealW, skipped, noWeight: !ex.bodyw && !num(eff.weight), base: w === sw };
       if (w === sw) first = eff;
-      prev = eff;
+      prev = eff; prevSkipped = skipped;
+      if (!skipped) { lastReal = eff; lastRealW = w; }
     }
   }
   return out;
@@ -390,7 +395,7 @@ function weekRange(c, w) { const s = weekStarts(c)[w]; return `${fdate(s)} – $
 /* La semana en la que estás: la primera que no completaste. */
 function currentWeek(c) {
   const plan = buildPlan(c);
-  for (let w = 1; w <= WEEKS; w++) { const t = weekTotals(c, plan, w); if (!t.total || t.done < t.total) return w; }
+  for (let w = 1; w <= WEEKS; w++) { const t = weekTotals(c, plan, w); if (!(c.closed && c.closed[w]) && (!t.total || t.done < t.total)) return w; }
   return WEEKS;
 }
 function weekTotals(c, plan, w) {
@@ -478,7 +483,7 @@ function setupSwipe() {
   }, { passive: true });
 }
 function warm(c) { return c.warm || (c.warm = { mobSets: 3, mobReps: 10, coreSets: 3, coreSecs: 30 }); }
-function cycleFinished(c, plan) { const t = weekTotals(c, plan, WEEKS); return t.total > 0 && t.done === t.total; }
+function cycleFinished(c, plan) { const t = weekTotals(c, plan, WEEKS); return t.total > 0 && (t.done === t.total || !!(c.closed && c.closed[WEEKS])); }
 function coverage(day) {
   const have = new Set(liveEx(day).map(e => e.pattern || patternOf(e.name)));
   return PATTERNS.filter(p => p.req).map(p => ({ id: p.id, name: p.name, ok: have.has(p.id) }));
@@ -517,9 +522,9 @@ function vmCmp(a, b, plan) {   // a: semana anterior, b: hecho, plan: sugerido
   return { kind, pct, planPct, a, b };
 }
 function vmCompare(r, w) {
-  if (!r || !r.prev || w >= WEEKS) return null;
-  const c = vmCmp(vol(r.prev), vol(r.eff), vol(r.planned)); if (!c) return null;
-  c.label = `${Math.abs(c.pct) < 0.5 ? '= ' : c.pct > 0 ? '▲ ' : '▼ '}${sgn(c.pct)} VM vs S${w - 1} · plan ${sgn(c.planPct)}${c.kind === 'up' ? ' ✓' : ''}`;
+  if (!r || !r.cmpPrev || w >= WEEKS) return null;
+  const c = vmCmp(vol(r.cmpPrev), vol(r.eff), vol(r.planned)); if (!c) return null;
+  c.label = `${Math.abs(c.pct) < 0.5 ? '= ' : c.pct > 0 ? '▲ ' : '▼ '}${sgn(c.pct)} VM vs S${r.cmpW} · plan ${sgn(c.planPct)}${c.kind === 'up' ? ' ✓' : ''}`;
   return c;
 }
 function hasExercises(c) { return c.days.some(d => liveEx(d).length); }
@@ -538,7 +543,7 @@ function viewCal(c) {
   h += `<div class="weeks">`;
   for (let i = 1; i <= WEEKS; i++) {
     const t = weekTotals(c, plan, i), dlw = i === WEEKS;
-    h += `<button class="${i === w ? 'on' : ''} ${dlw ? 'dl' : ''}" data-a="week" data-v="${i}">S${i}<small>${dlw ? 'Descarga' : (t.done === t.total ? '✓' : t.done ? t.done + '/' + t.total : '')}&nbsp;</small></button>`;
+    h += `<button class="${i === w ? 'on' : ''} ${dlw ? 'dl' : ''}" data-a="week" data-v="${i}">S${i}<small>${c.closed && c.closed[i] && t.done < t.total ? `<span style="color:var(--danger)">${t.done}/${t.total} ✕</span>` : dlw ? 'Descarga' : (t.done === t.total ? '✓' : t.done ? t.done + '/' + t.total : '')}&nbsp;</small></button>`;
   }
   h += `</div>`;
   const t = weekTotals(c, plan, w);
@@ -547,11 +552,14 @@ function viewCal(c) {
       <div class="big"><b>${kg(t.eff)}</b> <span class="muted small">volumen de la semana</span></div></div>
       ${w === WEEKS ? `<span class="pill deload">${state.settings.deload}% de S1</span>` : w > 1 ? `<span class="pill">+${state.settings.progression}% VM</span>` : `<span class="pill">Base</span>`}</div>
       ${(() => {
-        const ws = weekStarts(c)[w], started = !!firstDone(c, w + '|');
+        const ws = weekStarts(c)[w], started = !!firstDone(c, w + '|'), closed = !!(c.closed && c.closed[w]);
+        if (closed && t.done < t.total) return `<p class="hint" style="margin:8px 0 6px;color:var(--danger)">⏭ Semana saltada: lo que no hiciste queda en rojo${w < WEEKS ? ` y se repite en la S${w + 1}` : ''}.</p>
+          <div class="row"><button class="block" data-a="reopenWeek" data-v="${w}">Reabrir semana</button>${w < WEEKS ? `<button class="primary block" data-a="week" data-v="${w + 1}">Ir a la S${w + 1} →</button>` : ''}</div>`;
+        const skipBtn = t.total && t.done < t.total && w === currentWeek(c) ? `<button class="block" style="margin-top:8px" data-a="skipWeek" data-v="${w}">⏭ Saltar semana${w < WEEKS ? ` y pasar a la S${w + 1}` : ''}</button>` : '';
         if (t.total && t.done === t.total && w < WEEKS) return `<button class="primary block" style="margin:8px 0 4px" data-a="week" data-v="${w + 1}">Semana completa ✓ · Ir a la S${w + 1} →</button>`;
         if (!started && addDays(ws, 6) < today0()) { const late = Math.floor((today0() - ws) / 864e5 / 7);
-          return `<p class="hint" style="margin:6px 0 0;color:var(--deload)">⏰ Atrasada: estaba programada para el ${fdate(ws)}${late ? ` (${late} ${late === 1 ? 'semana' : 'semanas'})` : ''}. Cuando marques el primer ejercicio, las fechas se acomodan solas.</p>`; }
-        return '';
+          return `<p class="hint" style="margin:6px 0 0;color:var(--deload)">⏰ Atrasada: estaba programada para el ${fdate(ws)}${late ? ` (${late} ${late === 1 ? 'semana' : 'semanas'})` : ''}. Cuando marques el primer ejercicio, las fechas se acomodan solas.</p>` + skipBtn; }
+        return started ? skipBtn : '';
       })()}
       ${w === WEEKS ? `<p class="hint">Semana de descarga: ${state.settings.deloadMode === 'sets' ? 'mismo peso que S1 con la mitad de series' : 'mismas series y repes que S1 con la mitad del peso'}.</p>`
         : prevT && prevT.eff ? `<p class="hint">Semana anterior: ${kg(prevT.eff)} · objetivo esta semana: ${kg(Math.round(t.target))}</p>` : ''}
@@ -567,8 +575,9 @@ function viewCal(c) {
     const d = sessionDate(c, w, day);
     let dayVol = 0, done = 0;
     const wm = warm(c);
+    const wClosed = !!(c.closed && c.closed[w]);
     const chk = (key, label, sub) => { const on = c.logs[key] && c.logs[key].done;
-      return `<div class="sess-ex"><button class="check ${on ? 'on' : ''}" data-a="tick" data-k="${key}" aria-label="Marcar hecho">${on ? '✓' : ''}</button>
+      return `<div class="sess-ex ${!on && wClosed ? 'skip' : ''}"><button class="check ${on ? 'on' : ''}" data-a="tick" data-k="${key}" aria-label="Marcar hecho">${on ? '✓' : wClosed ? '✕' : ''}</button>
         <div class="body"><span class="name" style="font-weight:500">${esc(label)} ${vidBtn(label)}</span> <span class="small muted">${sub}</span></div></div>`; };
     let rows = `<div class="small muted" style="margin:4px 0 2px">1 · Movilidad — ${wm.mobSets} × ${wm.mobReps} repes</div>`
       + MOBILITY.map((n, i) => chk(`${w}|${day.id}|m${i}`, n, '')).join('')
@@ -588,12 +597,13 @@ function viewCal(c) {
         : r.prev && ex.bodyw && r.planned.reps > r.prev.reps ? `<span class="delta">▲ +${fmt(r.planned.reps - r.prev.reps)} ${r.planned.reps - r.prev.reps === 1 ? 'rep' : 'repes'}</span>` : '';
       const load = ex.bodyw ? 'peso corporal' + (r.eff.weight ? ' + ' + kg(r.eff.weight) : '') : (r.eff.weight ? kg(r.eff.weight) : `<span class="warn">${r.base ? 'sin peso · tocá para cargarlo' : `cargá el peso en la S${exStart(ex)}`}</span>`);
       const shown = (isDone && r.log.snap && r.log.snap.name) || ex.name;
-      rows += `<div class="sess-ex">
-        <button class="check ${isDone ? 'on' : ''}" data-a="done" data-k="${k}" aria-label="Marcar hecho">${isDone ? '✓' : ''}</button>
+      rows += `<div class="sess-ex ${r.skipped ? 'skip' : ''}">
+        <button class="check ${isDone ? 'on' : ''}" data-a="done" data-k="${k}" aria-label="Marcar hecho">${isDone ? '✓' : r.skipped ? '✕' : ''}</button>
         <div class="body" data-a="open" data-k="${k}">
           <div class="row between"><span class="name">${esc(shown || 'Ejercicio')} ${vidBtn(shown)}</span><span class="vm small">${vol(r.eff) ? kg(vol(r.eff)) : ''}</span></div>
           <div class="big">${fmt(r.eff.sets)} × ${fmt(r.eff.reps)} · <b>${load}</b> ${!changed && !isDone ? up : ''}</div>
           ${(() => { const cmp = isDone && vmCompare(r, w); return cmp ? `<span class="vmcmp ${cmp.kind}">${cmp.label}</span>` : ''; })()}
+          ${r.skipped ? `<span class="vmcmp down">✕ No hecho${w < WEEKS ? ` · se repite en la S${w + 1}` : ''}</span>` : ''}
           ${ex.note ? `<div class="small note">📝 ${esc(ex.note)}</div>` : ''}
           <div class="small muted">${changed ? `Sugerido: ${fmt(r.planned.sets)} × ${fmt(r.planned.reps)} · ${kg(r.planned.weight)} — <b>editado</b>` : ''}</div>
           ${open ? `<div class="edit">
@@ -612,7 +622,7 @@ function viewCal(c) {
           </div>` : ''}
         </div></div>`;
     }
-    tabs.push(`<button class="${day.id === ui.dayId ? 'on' : ''}" data-a="day" data-v="${day.id}">${esc(day.name)}<small>${d ? DAYS_ES[d.getDay()].slice(0,3) + ' ' + d.getDate() : ''} ${done === day.exercises.length ? '✓' : ''}</small></button>`);
+    tabs.push(`<button class="${day.id === ui.dayId ? 'on' : ''}" data-a="day" data-v="${day.id}">${esc(day.name)}<small>${d ? DAYS_ES[d.getDay()].slice(0,3) + ' ' + d.getDate() : ''} ${done && done >= day.exercises.filter(ex => activeIn(ex, w)).length ? '✓' : wClosed ? `<span style="color:var(--danger)">${done ? '' : 'no hecho '}✕</span>` : ''}</small></button>`);
     slides.push(`<div class="slide" data-day="${day.id}"><div class="card"><div class="row between"><h2>${esc(day.name)}</h2>
       <span class="small muted">${d ? DAYS_ES[d.getDay()] + ' ' + d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }) : ''}</span></div>
       ${rows}
@@ -720,10 +730,11 @@ function viewPro(c) {
     <div class="legend"><span><i style="background:var(--accent)"></i>Hecho</span><span><i style="border:1.5px dashed var(--accent);background:transparent"></i>Pendiente</span><span><i style="background:var(--deload)"></i>Descarga</span></div>
     <p class="hint">La barra se va rellenando a medida que marcás ejercicios como hechos.</p></div>`;
   /* Semana actual = la primera que no completaste. Las anteriores se ven normales, las siguientes pálidas. */
-  let cur = tots.findIndex(t => t.total && t.done < t.total) + 1; if (!cur) cur = WEEKS + 1;
+  let cur = tots.findIndex((t, i) => t.total && t.done < t.total && !(c.closed && c.closed[i + 1])) + 1; if (!cur) cur = WEEKS + 1;
   const head = `<tr><th>Ejercicio</th>${[...Array(WEEKS)].map((_, i) => `<th class="${i + 1 === cur ? 'wk-cur' : i + 1 > cur ? 'wk-fut' : ''}">S${i+1}</th>`).join('')}</tr>`;
   const cell = (i, r, txt) => {
     const w = i + 1, done = r.log && r.log.done;
+    if (r.skipped) return `<td class="${w === cur ? 'wk-cur' : ''}" style="color:var(--danger)" title="No hecho">✕</td>`;
     return `<td class="${w === cur ? 'wk-cur' : ''} ${w > cur && !done ? 'wk-fut' : ''}">${done ? '<b>' + txt + '</b>' : txt}</td>`;
   };
   const anyBw = c.days.some(d => liveEx(d).some(e => e.bodyw));
@@ -1423,6 +1434,13 @@ $app.addEventListener('click', async e => {
   if (a === 'repeatYes') { startNextCycle(c); commit(); window.scrollTo(0, 0); toast('Nuevo ciclo armado: semana 1 = tu semana 4'); return; }
   if (a === 'repeatNo') { c.repeatAnswered = true; commit(); return; }
   if (a === 'goS1') { ui.tab = 'cal'; ui.week = 1; ui.open = null; render(); window.scrollTo(0, 0); return; }
+  if (a === 'skipWeek') {
+    const wk = +el.dataset.v;
+    if (!confirm(`¿Saltar la S${wk}? Lo que no hiciste queda marcado como no hecho${wk < WEEKS ? ` y se repite en la S${wk + 1}` : ''}. Podés reabrirla después.`)) return;
+    (c.closed || (c.closed = {}))[wk] = toISO(new Date()); ui.week = currentWeek(c); ui.dayId = null; ui.open = null; commit(); window.scrollTo(0, 0);
+    toast(wk < WEEKS ? `S${wk} cerrada. Seguís con la S${wk + 1}` : 'Ciclo terminado'); return;
+  }
+  if (a === 'reopenWeek') { if (c.closed) delete c.closed[+el.dataset.v]; ui.week = +el.dataset.v; commit(); toast(`S${el.dataset.v} reabierta`); return; }
   if (a === 'reset') { const l = c.logs[el.dataset.k]; if (l && l.done) c.logs[el.dataset.k] = { done: true, v2: 1, at: l.at }; else delete c.logs[el.dataset.k]; commit(); return; }
   if (a === 'addEx') {
     const day = c.days.find(d => d.id === el.dataset.d);
